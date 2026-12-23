@@ -20,7 +20,7 @@
 **/*.pdb
 **/bin/
 **/obj/
-**/qa/run-*/
+/qa/*/
 **/qa/*.png
 **/qa/*.jpg
 **/qa/*.webp

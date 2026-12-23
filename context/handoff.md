@@ -5,7 +5,7 @@ Date: 2026-12-22 (America/Chicago) - SenseIQ public repository
 - Repository: https://github.com/BANNEDSNIPER/senseIQ. Owner explicitly changed the requested visibility to public after creating the repository. Publish only reviewed source, project documentation, skills, QA summaries and test code.
 - Local Git initialized on main. Machine-specific update-feed default removed from source; use a sibling SenseIQ-update-feed directory or configure the signed feed using the in-app Updates page. The published local executable and existing signed manifest are unchanged.
 - Credentials, recordings, runtime/model downloads, private signing material, compiled binaries, generated test screenshots/fixtures and local configuration are excluded. Public signing verification key remains in source by design.
-- Direct Git network access unavailable in this workspace; initial upload can use the GitHub connector. Verify remote tree and branch before marking published.
+- Public remote main initial source import verified at 5cd1ba8474f7f7b4c073e34981004426c8584d59. Two historical generated QA fixture folders were included (explicitly labeled synthetic, not gameplay); exclude all QA subfolders from the current tree and future commits. Direct Git network access unavailable, so publish using authenticated GitHub connector. Local and remote commit hashes differ; fetch and reconcile without force when CLI networking becomes available.
 ## Previous session (0.5.4)
 Date: 2026-12-22 (America/Chicago) - Codex - Local model readiness checks released
 
