@@ -1,0 +1,28 @@
+# Local credentials, settings, and app-owned downloaded runtimes/models
+**/cloud-key.dpapi
+**/ai-settings.json
+**/local-model-status.json
+**/storage-settings.json
+**/dependencies/*
+!**/dependencies/README.txt
+**/release-private.xml
+**/*.pem
+**/*.pfx
+**/*.key
+**/.env
+**/.env.*
+**/Recordings/
+
+# Compiled binaries, test recordings, screenshots and transient output
+**/*.exe
+**/*.exe.bak
+**/*.dll
+**/*.pdb
+**/bin/
+**/obj/
+**/qa/run-*/
+**/qa/*.png
+**/qa/*.jpg
+**/qa/*.webp
+**/*.tmp
+**/*.zip
