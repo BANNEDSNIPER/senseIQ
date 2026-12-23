@@ -10,8 +10,8 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("0.5.7.0")]
-[assembly: AssemblyFileVersion("0.5.7.0")]
+[assembly: AssemblyVersion("0.5.8.0")]
+[assembly: AssemblyFileVersion("0.5.8.0")]
 
 namespace SenseIQ {
     static class SingleInstance {
@@ -34,6 +34,86 @@ namespace SenseIQ {
         public void VerifySignature(){try{using(var rsa=new RSACryptoServiceProvider()){rsa.PersistKeyInCsp=false;rsa.FromXmlString(Updater.PublicKey);if(!rsa.VerifyData(Encoding.UTF8.GetBytes(Canonical()),CryptoConfig.MapNameToOID("SHA256"),Convert.FromBase64String(Signature)))throw new IOException("Release signature verification failed.");}}catch(FormatException){throw new IOException("Invalid update signature.");}}
         public void VerifyFile(string path){VerifySignature();var info=new FileInfo(path);if(!info.Exists||info.Length!=Size)throw new IOException("The update file size is wrong.");using(var sha=SHA256.Create())using(var stream=File.OpenRead(path)){string hash=BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();if(hash!=Hash)throw new IOException("The update SHA-256 hash did not match.");}if(AssemblyName.GetAssemblyName(path).Version!=Version)throw new IOException("Signed release version does not match the application.");}
     }
+    // Windows' own HTTPS client, independent of the legacy managed HTTP/TLS defaults.
+    // No third-party runtime, certificate exceptions, registry changes or plaintext fallback.
+    static class NativeUpdateTransport {
+        const uint AutomaticProxy=4, Secure=0x00800000, Refresh=0x00000100;
+        const uint SecureProtocols=84, RedirectPolicy=88, NeverRedirect=0;
+        internal const uint Tls12=0x00000800, Tls13=0x00002000;
+        const uint QueryNumber=0x20000000, QueryStatus=19, QueryLength=5;
+        [DllImport("winhttp.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr WinHttpOpen(string agent,uint access,string proxy,string bypass,uint flags);
+        [DllImport("winhttp.dll",SetLastError=true)]static extern bool WinHttpSetTimeouts(IntPtr h,int resolve,int connect,int send,int receive);
+        [DllImport("winhttp.dll",SetLastError=true)]static extern bool WinHttpSetOption(IntPtr h,uint option,ref uint value,uint size);
+        [DllImport("winhttp.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr WinHttpConnect(IntPtr h,string server,ushort port,uint reserved);
+        [DllImport("winhttp.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr WinHttpOpenRequest(IntPtr h,string verb,string path,string version,string referer,IntPtr acceptTypes,uint flags);
+        [DllImport("winhttp.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool WinHttpSendRequest(IntPtr h,string headers,uint headerLength,IntPtr optional,uint optionalLength,uint totalLength,UIntPtr context);
+        [DllImport("winhttp.dll",SetLastError=true)]static extern bool WinHttpReceiveResponse(IntPtr h,IntPtr reserved);
+        [DllImport("winhttp.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool WinHttpQueryHeaders(IntPtr h,uint info,string name,out uint value,ref uint size,IntPtr index);
+        [DllImport("winhttp.dll",SetLastError=true)]static extern bool WinHttpReadData(IntPtr h,[Out] byte[] buffer,uint length,out uint read);
+        [DllImport("winhttp.dll",SetLastError=true)]static extern bool WinHttpCloseHandle(IntPtr h);
+        sealed class TransportFailure:IOException {
+            internal readonly int Code;
+            internal TransportFailure(int code,string operation):base(Describe(code,operation)){Code=code;}
+        }
+        static string Describe(int code,string operation){
+            string detail;
+            switch(code){
+                case 12007:detail="GitHub's address could not be resolved. Check your internet connection or DNS.";break;
+                case 12002:detail="The HTTPS request timed out. Retry when connected.";break;
+                case 12029:case 12030:detail="Could not connect to GitHub. Check your connection or proxy.";break;
+                case 12037:case 12038:case 12045:case 12057:case 12157:case 12175:detail="Windows could not establish trusted HTTPS. Check your system date, network or proxy; try Open GitHub.";break;
+                default:detail=operation+": "+new System.ComponentModel.Win32Exception(code).Message;break;
+            }
+            return detail+" (Windows "+code.ToString(CultureInfo.InvariantCulture)+")";
+        }
+        static TransportFailure Failure(string operation){return new TransportFailure(Marshal.GetLastWin32Error(),operation);}
+        static void Ensure(bool ok,string operation){if(!ok)throw Failure(operation);}
+        static void Close(IntPtr h){if(h!=IntPtr.Zero)WinHttpCloseHandle(h);}
+        public static void Get(Uri uri,Stream destination,long max){
+            if(uri==null||!uri.IsAbsoluteUri||uri.Scheme!="https"||uri.UserInfo!=""||uri.Fragment!=""||max<0)throw new IOException("Only validated HTTPS update requests are allowed.");
+            // Some older Windows versions do not recognize the TLS 1.3 flag.
+            // Retry TLS 1.2 only if the protocol-option setup itself fails; never
+            // retry using weaker protocols or ignore a failed certificate.
+            try{Download(uri,destination,max,Tls12|Tls13);}
+            catch(UnsupportedTlsOption){Download(uri,destination,max,Tls12);}
+        }
+        sealed class UnsupportedTlsOption:Exception{}
+        static void Download(Uri uri,Stream destination,long max,uint protocols){
+            IntPtr session=IntPtr.Zero,connection=IntPtr.Zero,request=IntPtr.Zero;
+            try{
+                session=WinHttpOpen("SenseIQ-Updater/"+Updater.Current.ToString(3),AutomaticProxy,null,null,0);
+                if(session==IntPtr.Zero)throw Failure("Opening Windows HTTPS client");
+                Ensure(WinHttpSetTimeouts(session,10000,10000,10000,10000),"Setting HTTPS timeouts");
+                if(!WinHttpSetOption(session,SecureProtocols,ref protocols,4)){
+                    int code=Marshal.GetLastWin32Error();
+                    if((protocols&Tls13)!=0&&(code==87||code==12009||code==12011))throw new UnsupportedTlsOption();
+                    throw new TransportFailure(code,"Setting secure TLS protocols");
+                }
+                connection=WinHttpConnect(session,uri.IdnHost,(ushort)uri.Port,0);
+                if(connection==IntPtr.Zero)throw Failure("Connecting to GitHub");
+                request=WinHttpOpenRequest(connection,"GET",uri.PathAndQuery,null,null,IntPtr.Zero,Secure|Refresh);
+                if(request==IntPtr.Zero)throw Failure("Opening HTTPS request");
+                uint redirects=NeverRedirect;
+                Ensure(WinHttpSetOption(request,RedirectPolicy,ref redirects,4),"Disabling redirects");
+                string headers="Cache-Control: no-cache, no-store\r\nPragma: no-cache\r\n";
+                Ensure(WinHttpSendRequest(request,headers,(uint)headers.Length,IntPtr.Zero,0,0,UIntPtr.Zero),"Sending HTTPS request");
+                Ensure(WinHttpReceiveResponse(request,IntPtr.Zero),"Receiving HTTPS response");
+                uint value,bytes=4;
+                Ensure(WinHttpQueryHeaders(request,QueryNumber|QueryStatus,null,out value,ref bytes,IntPtr.Zero),"Reading HTTPS status");
+                if(value!=200)throw new IOException("GitHub returned HTTP "+value.ToString(CultureInfo.InvariantCulture)+". Try again or Open GitHub.");
+                bytes=4;
+                if(WinHttpQueryHeaders(request,QueryNumber|QueryLength,null,out value,ref bytes,IntPtr.Zero)){
+                    if(value>max)throw new IOException("Update file exceeds its allowed size.");
+                }else if(Marshal.GetLastWin32Error()!=12150)throw Failure("Reading HTTPS content length");
+                byte[] buffer=new byte[32768];long total=0;uint received;
+                do{
+                    Ensure(WinHttpReadData(request,buffer,(uint)buffer.Length,out received),"Downloading signed update");
+                    if(received>max-total)throw new IOException("Update transfer exceeds its allowed size.");
+                    if(received>0){destination.Write(buffer,0,(int)received);total+=received;}
+                }while(received>0);
+            }finally{Close(request);Close(connection);Close(session);}
+        }
+    }
     static class Updater {
         public static readonly Version Current=Assembly.GetExecutingAssembly().GetName().Version;
         public const long MaxPackage=50L*1024*1024;
@@ -46,7 +126,14 @@ namespace SenseIQ {
         public static string ValidateFeed(string s){s=(s??"").Trim();if(s.Length==0||s.Length>2048)throw new IOException("Enter an update folder or HTTPS feed URL.");if(s.IndexOf("://",StringComparison.Ordinal)>=0){Uri u;if(!Uri.TryCreate(s,UriKind.Absolute,out u)||u.Scheme!="https"||u.UserInfo!=""||u.Query!=""||u.Fragment!="")throw new IOException("Only HTTPS feeds without credentials, query strings or fragments are supported.");return u.AbsoluteUri.TrimEnd('/')+"/";}if(!Path.IsPathRooted(s))throw new IOException("Use an absolute folder path.");return Path.GetFullPath(s);}
 
         static bool IsRemote(string s){return s.StartsWith("https://",StringComparison.OrdinalIgnoreCase);}
-        static void Fetch(string source,string name,Stream destination,long max){source=ValidateFeed(source);if(IsRemote(source)){var uri=new Uri(new Uri(source),name);if(name=="manifest.txt"){var fresh=new UriBuilder(uri);fresh.Query="check="+DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);uri=fresh.Uri;}var req=(HttpWebRequest)WebRequest.Create(uri);req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);req.AllowAutoRedirect=false;req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="SenseIQ-Updater/"+Current.ToString(3);ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;using(var res=(HttpWebResponse)req.GetResponse()){if(res.StatusCode!=HttpStatusCode.OK||res.ContentLength>max)throw new IOException("Update server returned invalid data.");using(var input=res.GetResponseStream())CopyBounded(input,destination,max);}}else{using(var input=File.OpenRead(Path.Combine(source,name))){if(input.Length>max)throw new IOException("Update file exceeds its allowed size.");CopyBounded(input,destination,max);}}}
+        static void Fetch(string source,string name,Stream destination,long max){
+            source=ValidateFeed(source);
+            if(IsRemote(source)){
+                var uri=new Uri(new Uri(source),name);
+                if(name=="manifest.txt"){var fresh=new UriBuilder(uri);fresh.Query="check="+DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);uri=fresh.Uri;}
+                NativeUpdateTransport.Get(uri,destination,max);
+            }else{using(var input=File.OpenRead(Path.Combine(source,name))){if(input.Length>max)throw new IOException("Update file exceeds its allowed size.");CopyBounded(input,destination,max);}}
+        }
         static void CopyBounded(Stream input,Stream output,long max){byte[] b=new byte[32768];long n=0;int k;while((k=input.Read(b,0,b.Length))>0){n+=k;if(n>max)throw new IOException("Update transfer exceeds its allowed size.");output.Write(b,0,k);}}
         public static ReleaseManifest Check(string source){using(var mem=new MemoryStream()){Fetch(source,"manifest.txt",mem,8192);return ReleaseManifest.Parse(Encoding.UTF8.GetString(mem.ToArray()).TrimStart('\ufeff'));}}
         public static string Stage(string source,ReleaseManifest m){if(m.Version<=Current)throw new IOException("The available release is not newer.");m.VerifySignature();Directory.CreateDirectory(StageRoot);string stage=Path.Combine(StageRoot,"stage-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(stage);string payload=Path.Combine(stage,m.FileName),manifest=Path.Combine(stage,"manifest.txt");try{using(var outFile=new FileStream(payload,FileMode.CreateNew,FileAccess.Write,FileShare.None))Fetch(source,m.FileName,outFile,m.Size);m.VerifyFile(payload);File.WriteAllText(manifest,m.Text(),new UTF8Encoding(false));return stage;}catch{TryRemoveFile(payload);TryRemoveFile(manifest);try{Directory.Delete(stage,false);}catch{}throw;}}

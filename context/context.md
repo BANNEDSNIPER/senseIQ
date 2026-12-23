@@ -1,7 +1,7 @@
 # SenseIQ — shared project context
 
 Last updated: 2026-12-22. This is the shared factual memory, not an agent-specific chat transcript.
-Current signed release: 0.5.7.0. Next step: user-authorized real vision-model inference and Windows gameplay/lock/suspend testing.
+Current signed release: 0.5.8.0. Next step: user-authorized real vision-model inference and Windows gameplay/lock/suspend testing.
 
 ## Product
 SenseIQ is a lightweight Windows gaming utility that records actual gameplay and mouse input, then estimates sensitivity from genuine vision-model observations of saved shot frames. It is not a cheat, aim trainer, overlay, or automated aim controller. Primary use includes Warzone and Minecraft Java; supported profiles live in Calibration.cs.
@@ -23,7 +23,7 @@ SenseIQ is a lightweight Windows gaming utility that records actual gameplay and
 - `src/Calibration.cs`: game-specific angular calibration and displayed sensitivity.
 - `src/RecordingLibrary.cs`: list and restore completed recordings and recoverable checkpoints (user AppData).
 - `src/RecordingStorage.cs`: persistent adjustable library budget, opt-in oldest-first automatic cleanup and protected current/recovery folders.
-- `src/Updater.cs`: pinned release verification and single-instance mutex.
+- `src/Updater.cs`: Windows WinHTTP HTTPS transport (TLS 1.2/1.3, certificate validation, no redirects, bounded transfers), pinned release verification and single-instance mutex.
 - `src/build.ps1`: Windows native compiler; outputs SenseIQ.exe in project root beside dependencies; no package manager or additional installation.
 
 User recordings: %LOCALAPPDATA%\SenseIQ\Recordings. App data in dependencies is distinct from saved recordings. The signed local feed and private maintenance directory remain one level above this project; do not copy private maintenance material into distributable packages.

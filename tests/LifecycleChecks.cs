@@ -14,6 +14,27 @@ namespace SenseIQ {
             if(!value)throw new Exception(message);
             Console.WriteLine("PASS: "+message);
         }
+        static void CheckUpdateTlsTransport(){
+            // Refuse a plaintext URL without opening a socket.
+            bool refused=false;
+            using(var output=new MemoryStream()){
+                try{NativeUpdateTransport.Get(new Uri("http://127.0.0.1/manifest.txt"),output,8192);}catch(IOException){refused=true;}
+                Require(refused&&output.Length==0,"native updater refuses plaintext HTTP");
+            }
+            // A controlled loopback server observes a genuine TLS ClientHello
+            // but deliberately replies with plaintext. No bytes may be accepted.
+            var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
+            int port=((IPEndPoint)listener.LocalEndpoint).Port;int first=-1;Exception serverError=null;
+            var server=new Thread(()=>{try{using(var c=listener.AcceptTcpClient()){c.ReceiveTimeout=5000;c.SendTimeout=5000;using(var stream=c.GetStream()){first=stream.ReadByte();byte[] reply=Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nfake");stream.Write(reply,0,reply.Length);stream.Flush();}}}catch(Exception ex){serverError=ex;}finally{listener.Stop();}}){IsBackground=true};
+            server.Start();
+            try{using(var output=new MemoryStream()){
+                refused=false;
+                try{NativeUpdateTransport.Get(new Uri("https://127.0.0.1:"+port+"/manifest.txt"),output,8192);}catch(IOException){refused=true;}
+                if(!server.Join(6000))throw new IOException("TLS fixture received no connection");
+                if(serverError!=null)throw new IOException("TLS fixture: "+serverError.Message);
+                Require(first==0x16&&refused&&output.Length==0,"native updater sends TLS handshake and refuses untrusted plaintext reply");
+            }}finally{listener.Stop();server.Join(6000);}
+        }
         static void CheckStreamingTransport(){
             // Local protocol fixture: the server waits for a progress callback
             // before sending success. A buffered/non-streaming implementation fails.
@@ -272,7 +293,7 @@ namespace SenseIQ {
                 Require(interrupted,"stream ending without success is rejected");
                 bool failed=false;try{using(var reader=new StringReader("{\"error\":\"download interrupted\"}\n"))VisionAI.ReadPullProgress(reader,null);}catch(IOException e){failed=e.Message.Contains("download interrupted");}
                 Require(failed,"stream error is surfaced rather than success");
-                CheckStreamingTransport();CheckRetention(root);CheckLongIndex(root,fixture);CheckCompression();CheckLocalReadiness(root);CheckLocalVisionProtocol();
+                CheckUpdateTlsTransport();CheckStreamingTransport();CheckRetention(root);CheckLongIndex(root,fixture);CheckCompression();CheckLocalReadiness(root);CheckLocalVisionProtocol();
                 string name=@"Local\SenseIQ.QA."+Guid.NewGuid().ToString("N");
                 using(var a=new Mutex(false,name)){
                     Require(SingleInstance.Take(a,0),"named mutex can be acquired");

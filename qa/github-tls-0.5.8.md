@@ -1,0 +1,6 @@
+# SenseIQ 0.5.8 GitHub TLS repair QA
+
+- PASS: native build and existing application self-test, lifecycle, storage, review and signed-update regressions. The test harness used isolated fixtures only.
+- PASS: native transport rejects HTTP URLs. A real loopback WinHTTP request sent a TLS ClientHello, rejected a plaintext HTTP reply and wrote zero output bytes. No security bypass, registry changes or new runtime. Native transport requests modern TLS protocols, automatic proxy, certificate checks, bounded reads, no redirects and timeouts.
+- PASS: signature, SHA-256 and assembly version checks, rejection of tampered payload and in-place replacement of the same path/renamed executable with existing settings preserved. Prior verifier recognized signed version 0.5.8.0. Min/default update page preview checked Open GitHub and verification copy.
+- BLOCKED: live HTTPS request to raw.githubusercontent.com from development shell (DNS could not resolve with managed or WinHTTP); no successful remote request from this environment, no verified device-specific diagnosis. User should replace only the installed executable once using the official new release then recheck. No changes made to real recordings or the user's installed executable.

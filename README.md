@@ -1,8 +1,8 @@
 # SenseIQ development project
 
-Current signed GitHub release: **0.5.7** (Windows x64 native WinForms).
+Current signed GitHub release: **0.5.8** (Windows x64 native WinForms).
 
-For a first installation, download the current signed executable from updates/. Existing installations use Updates → Check for updates. The checked-in dependencies directory is only a placeholder. Cloud API is default; local models require explicitly approved portable downloads inside the application's dependencies folder. The AI models page shows live runtime bytes/total/percentage and model file progress; verification and extraction are shown separately. The local model is marked Downloaded and working only after a real private image test completes correctly. Click Test local model to verify an existing download; last check history is saved without keeping the model loaded.
+For a first installation, download the current signed executable from updates/. If a pre-0.5.8 installation reports an SSL/TLS error, download the new executable once from the official updates/ folder, close SenseIQ, and replace its existing executable at the same filename/location. Keep dependencies and recordings in place. Existing installations use Updates → Check for updates. The checked-in dependencies directory is only a placeholder. Cloud API is default; local models require explicitly approved portable downloads inside the application's dependencies folder. The AI models page shows live runtime bytes/total/percentage and model file progress; verification and extraction are shown separately. The local model is marked Downloaded and working only after a real private image test completes correctly. Click Test local model to verify an existing download; last check history is saved without keeping the model loaded.
 
 ## Gameplay sensitivity review
 

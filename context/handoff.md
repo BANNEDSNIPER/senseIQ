@@ -1,5 +1,13 @@
 # Current handoff
 
+Date: 2026-12-22 (America/Chicago) - GitHub HTTPS transport repair, 0.5.8
+
+- User reported `Could not create SSL/TLS secure channel` when checking GitHub. Old updater used the legacy .NET HTTP client and forced TLS 1.2. Source now uses the Windows native WinHTTP client, requesting TLS 1.2 and 1.3; older Windows rejecting the TLS 1.3 option retries with TLS 1.2 only. Automatic Windows proxy configuration, certificate validation, disabled redirects, timeouts, fresh manifest and bounded streaming. No certificate bypass, plaintext fallback, new dependency, system configuration or registry changes. Specific Windows connection errors guide retry; Open GitHub opens the official update folder.
+- Verified signed 0.5.8.0 release: 169472 bytes, SHA-256 0ac138b0fe0de756572d703bb09271fbae0f231abb4a1fbd56ce081482337c87. Existing signature/hash/version verification and in-place replacement unchanged. Older payloads retained.
+- Build, self-test, UI/lifecycle checks, local native TLS ClientHello and rejection of plaintext response, plaintext URL rejection, prior signed update/rollback/retention tests passed. Default and minimum UI previews inspected. Prior updater verified signed 0.5.8 manifest. See qa/github-tls-0.5.8.md.
+- The test shell cannot resolve raw.githubusercontent.com with either managed or native HTTP, so successful live TLS on the user's installed app is still a device test. Do not claim the exact underlying Windows/network cause was proven. No actual install changed by QA. One-time manual recovery: download official 0.5.8 payload from GitHub, close old app, replace the executable at the same filename/location (do not move dependencies or recordings), reopen and check for updates.
+
+## Previous session (0.5.7)
 Date: 2026-12-22 (America/Chicago) - Gameplay sensitivity review, 0.5.7
 
 - User wants the actual sensitivity to try based on gameplay hits and misses, not a target-confirmation workflow or invented analysis. Review gameplay opens after capture and shows the recommendation prominently when enough reliable evidence exists.
