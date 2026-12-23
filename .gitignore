@@ -13,8 +13,9 @@
 **/.env.*
 **/Recordings/
 
-# Compiled binaries, test recordings, screenshots and transient output
+# Compiled binaries, except the explicitly signed GitHub update payload
 **/*.exe
+!/updates/SenseIQ-*.exe
 **/*.exe.bak
 **/*.dll
 **/*.pdb

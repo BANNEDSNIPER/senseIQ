@@ -10,8 +10,8 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("0.5.4.0")]
-[assembly: AssemblyFileVersion("0.5.4.0")]
+[assembly: AssemblyVersion("0.5.6.0")]
+[assembly: AssemblyFileVersion("0.5.6.0")]
 
 namespace SenseIQ {
     static class SingleInstance {
@@ -37,25 +37,133 @@ namespace SenseIQ {
     static class Updater {
         public static readonly Version Current=Assembly.GetExecutingAssembly().GetName().Version;
         public const long MaxPackage=50L*1024*1024;
-        public static string DefaultFeed{get{return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"..","SenseIQ-update-feed"));}}
+        public const string DefaultFeed="https://raw.githubusercontent.com/BANNEDSNIPER/senseIQ/main/updates/";
         public const string PublicKey="<RSAKeyValue><Modulus>x8HAmMGvTLegEdWMgeCG7rLHTa/aVHxERxiiXdKCtZWaP0/qQBkHl5cUmhXUQ8rHpg5UgOdPJEM8hTsUXTspujsqmYosKLBtrYfC90PuqLaBXHuiGRSjc/aFHrdmHNDHzFjjYlBtswsI1rcKhC6ybKx+coUKWcH+ZaAEKZlcI49QMhvsA+n8+k7X4J9iHiEf8FCfz0JIiqtrZhDlh8sZ1kzPrfPjyYqyPgwjeSUkyDTh/QcJQQouNydFROngOOQLfTCaIzlgp2xvQJ9TBlu0xU2DNfvfUcWufBr2gg0xNvZrQ6MzFNLkZemHVPkCQwBKHgiRRvscCvLEm+DXMcz8W08d935bpAHtQkWTDf26Pyu9c+OTuNBnKYy1q/CEZiFfGY63q+uu8dM+zGenPtoVNAxmRbRYV40OMdEWP3C1FzVgXg+ZoOxGPRTwHcMCpmx3FoAwh1F3Ki2AxqLTDzEeMItZh7OuYNYEXaaOrEttol3wxCeKtz4QnmO0TfLL/BsR</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
         static string AppData {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SenseIQ");}}
-        static string SourceFile{get{return Path.Combine(AppData,"update-source.txt");}}
+
         static string StageRoot{get{return Path.Combine(AppData,"Updater");}}
-        public static string GetFeed(){try{if(File.Exists(SourceFile)){var s=File.ReadAllText(SourceFile).Trim();if(s.Length>0&&s.Length<2048)return s;}}catch{}return DefaultFeed;}
+        public static string GetFeed(){return DefaultFeed;}
         public static string ValidateFeed(string s){s=(s??"").Trim();if(s.Length==0||s.Length>2048)throw new IOException("Enter an update folder or HTTPS feed URL.");if(s.IndexOf("://",StringComparison.Ordinal)>=0){Uri u;if(!Uri.TryCreate(s,UriKind.Absolute,out u)||u.Scheme!="https"||u.UserInfo!=""||u.Query!=""||u.Fragment!="")throw new IOException("Only HTTPS feeds without credentials, query strings or fragments are supported.");return u.AbsoluteUri.TrimEnd('/')+"/";}if(!Path.IsPathRooted(s))throw new IOException("Use an absolute folder path.");return Path.GetFullPath(s);}
-        public static void SaveFeed(string s){s=ValidateFeed(s);Directory.CreateDirectory(AppData);File.WriteAllText(SourceFile,s,Encoding.UTF8);}
+
         static bool IsRemote(string s){return s.StartsWith("https://",StringComparison.OrdinalIgnoreCase);}
-        static void Fetch(string source,string name,Stream destination,long max){source=ValidateFeed(source);if(IsRemote(source)){var uri=new Uri(new Uri(source),name);var req=(HttpWebRequest)WebRequest.Create(uri);req.AllowAutoRedirect=false;req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="SenseIQ-Updater/"+Current.ToString(3);ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;using(var res=(HttpWebResponse)req.GetResponse()){if(res.StatusCode!=HttpStatusCode.OK||res.ContentLength>max)throw new IOException("Update server returned invalid data.");using(var input=res.GetResponseStream())CopyBounded(input,destination,max);}}else{using(var input=File.OpenRead(Path.Combine(source,name))){if(input.Length>max)throw new IOException("Update file exceeds its allowed size.");CopyBounded(input,destination,max);}}}
+        static void Fetch(string source,string name,Stream destination,long max){source=ValidateFeed(source);if(IsRemote(source)){var uri=new Uri(new Uri(source),name);if(name=="manifest.txt"){var fresh=new UriBuilder(uri);fresh.Query="check="+DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);uri=fresh.Uri;}var req=(HttpWebRequest)WebRequest.Create(uri);req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);req.AllowAutoRedirect=false;req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="SenseIQ-Updater/"+Current.ToString(3);ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;using(var res=(HttpWebResponse)req.GetResponse()){if(res.StatusCode!=HttpStatusCode.OK||res.ContentLength>max)throw new IOException("Update server returned invalid data.");using(var input=res.GetResponseStream())CopyBounded(input,destination,max);}}else{using(var input=File.OpenRead(Path.Combine(source,name))){if(input.Length>max)throw new IOException("Update file exceeds its allowed size.");CopyBounded(input,destination,max);}}}
         static void CopyBounded(Stream input,Stream output,long max){byte[] b=new byte[32768];long n=0;int k;while((k=input.Read(b,0,b.Length))>0){n+=k;if(n>max)throw new IOException("Update transfer exceeds its allowed size.");output.Write(b,0,k);}}
         public static ReleaseManifest Check(string source){using(var mem=new MemoryStream()){Fetch(source,"manifest.txt",mem,8192);return ReleaseManifest.Parse(Encoding.UTF8.GetString(mem.ToArray()).TrimStart('\ufeff'));}}
-        public static string Stage(string source,ReleaseManifest m){if(m.Version<=Current)throw new IOException("The available release is not newer.");m.VerifySignature();Directory.CreateDirectory(StageRoot);string stage=Path.Combine(StageRoot,"stage-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(stage);string payload=Path.Combine(stage,m.FileName);using(var outFile=new FileStream(payload,FileMode.CreateNew,FileAccess.Write,FileShare.None))Fetch(source,m.FileName,outFile,m.Size);m.VerifyFile(payload);File.WriteAllText(Path.Combine(stage,"manifest.txt"),m.Text(),new UTF8Encoding(false));return stage;}
-        public static void BeginInstall(string stage,string target){string helper=Path.Combine(stage,"SenseIQ.UpdateHelper.exe");File.Copy(target,helper,false);var p=new ProcessStartInfo{FileName=helper,Arguments="--apply-update "+Quote(target)+" "+Quote(stage)+" "+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture),UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden};Process.Start(p);}
+        public static string Stage(string source,ReleaseManifest m){if(m.Version<=Current)throw new IOException("The available release is not newer.");m.VerifySignature();Directory.CreateDirectory(StageRoot);string stage=Path.Combine(StageRoot,"stage-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(stage);string payload=Path.Combine(stage,m.FileName),manifest=Path.Combine(stage,"manifest.txt");try{using(var outFile=new FileStream(payload,FileMode.CreateNew,FileAccess.Write,FileShare.None))Fetch(source,m.FileName,outFile,m.Size);m.VerifyFile(payload);File.WriteAllText(manifest,m.Text(),new UTF8Encoding(false));return stage;}catch{TryRemoveFile(payload);TryRemoveFile(manifest);try{Directory.Delete(stage,false);}catch{}throw;}}
+        public static void BeginInstall(string stage,string target){
+            CheckTarget(target);
+            if(!Normalize(target).Equals(Normalize(Application.ExecutablePath),StringComparison.OrdinalIgnoreCase))throw new IOException("Updates can only replace the currently running SenseIQ app.");
+            string helper=Path.Combine(stage,"SenseIQ.UpdateHelper.exe");
+            File.Copy(target,helper,false);
+            var p=new ProcessStartInfo{FileName=helper,Arguments="--apply-update "+Quote(target)+" "+Quote(stage)+" "+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture),UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden};
+            using(var process=Process.Start(p)){if(process==null)throw new IOException("Could not launch the temporary update helper.");}
+        }
         static string Quote(string s){return "\""+s.Replace("\"","\\\"")+"\"";}
         static string Normalize(string path){return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);}
-        static void CheckTarget(string target){if(!Path.GetFileName(target).Equals("SenseIQ.exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(target))throw new IOException("The installed app must be named SenseIQ.exe.");}
-        public static void ReplaceVerified(string target,string payload,ReleaseManifest m){CheckTarget(target);m.VerifyFile(payload);Version existing=AssemblyName.GetAssemblyName(target).Version;if(m.Version<=existing)throw new IOException("Cannot install a release older than or equal to the installed version.");string dir=Path.GetDirectoryName(target),tag=Guid.NewGuid().ToString("N");string tmp=Path.Combine(dir,"SenseIQ.exe.update-"+tag+".tmp"),backup=Path.Combine(dir,"SenseIQ.exe.previous-"+tag);bool swapped=false;try{File.Copy(payload,tmp,false);m.VerifyFile(tmp);File.Replace(tmp,target,backup,true);swapped=true;m.VerifyFile(target);}catch{if(swapped&&File.Exists(backup))File.Replace(backup,target,null,true);throw;}finally{if(File.Exists(tmp))File.Delete(tmp);}}
-        public static int Apply(string[] args){string target=null;try{if(args.Length!=4)throw new IOException("Invalid updater request.");target=Normalize(args[1]);CheckTarget(target);string stage=Normalize(args[2]);string root=Normalize(StageRoot)+Path.DirectorySeparatorChar;if(!stage.StartsWith(root,StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(stage).StartsWith("stage-",StringComparison.Ordinal)||!Normalize(Path.GetDirectoryName(Application.ExecutablePath)).Equals(stage,StringComparison.OrdinalIgnoreCase))throw new IOException("Invalid local updater staging folder.");int parent=int.Parse(args[3],CultureInfo.InvariantCulture);if(parent<=0)throw new IOException("Invalid parent process.");var m=Check(stage);string payload=Path.Combine(stage,m.FileName);m.VerifyFile(payload);try{using(var p=Process.GetProcessById(parent)){if(!p.HasExited&&!Normalize(p.MainModule.FileName).Equals(target,StringComparison.OrdinalIgnoreCase))throw new IOException("Updater parent does not match the installed app.");if(!p.HasExited&&!p.WaitForExit(30000))throw new IOException("SenseIQ did not exit; no update installed.");}}catch(ArgumentException){}using(var mutex=new Mutex(false,SingleInstance.Name)){if(!SingleInstance.Take(mutex,30000))throw new IOException("Another SenseIQ window is running; no update installed.");try{ReplaceVerified(target,payload,m);}finally{mutex.ReleaseMutex();}}Log("Installed signed SenseIQ "+m.Version.ToString(3));Process.Start(new ProcessStartInfo{FileName=target,UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(target)});return 0;}catch(Exception ex){Log("Update failed: "+ex.Message);MessageBox.Show("Update failed: "+ex.Message+"\nYour existing app was not intentionally removed. An earlier version may also be in its installation folder.","SenseIQ updater",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}}
+        static bool IsLink(string path){return (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0;}
+        static bool Same(string a,string b){return string.Equals(Normalize(a),Normalize(b),StringComparison.OrdinalIgnoreCase);}
+        static void CheckTarget(string target){
+            if(!Path.GetExtension(target).Equals(".exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(target)||IsLink(target)||!string.Equals(AssemblyName.GetAssemblyName(target).Name,"SenseIQ",StringComparison.OrdinalIgnoreCase))throw new IOException("The update target must be the current SenseIQ executable.");
+        }
+        public static void ReplaceVerified(string target,string payload,ReleaseManifest m){
+            CheckTarget(target);m.VerifyFile(payload);Version existing=AssemblyName.GetAssemblyName(target).Version;
+            if(m.Version<=existing)throw new IOException("Cannot install a release older than or equal to the installed version.");
+            string dir=Path.GetDirectoryName(target),name=Path.GetFileName(target),tag=Guid.NewGuid().ToString("N");
+            string tmp=Path.Combine(dir,name+".update-"+tag+".tmp"),backup=Path.Combine(dir,name+".previous-"+tag);
+            bool swapped=false,verified=false;
+            try{
+                File.Copy(payload,tmp,false);m.VerifyFile(tmp);
+                File.Replace(tmp,target,backup,true);swapped=true;m.VerifyFile(target);verified=true;
+            }catch{
+                if(swapped&&File.Exists(backup)){File.Replace(backup,target,null,true);}
+                throw;
+            }finally{
+                // Only our own temporary files. Keep a rollback copy if final
+                // verification failed and restoration could not complete.
+                TryRemoveFile(tmp);
+                if(verified)TryRemoveFile(backup);
+            }
+        }
+        static bool TryRemoveFile(string path){
+            try{if(File.Exists(path)){if(IsLink(path))return false;File.Delete(path);}return !File.Exists(path);}catch{return false;}
+        }
+        static bool StageName(string name){return System.Text.RegularExpressions.Regex.IsMatch(name,@"^stage-[0-9a-f]{32}$");}
+        // Cleanup is invoked only after the original app restarts. Verify the
+        // signed manifest, inspect exact app-owned paths, and never recurse into
+        // directories containing unrelated/unknown data or links.
+        internal static void CleanupCompletedUpdates(string target,string stageRoot){
+            try{
+                CheckTarget(target);
+                string root=Normalize(stageRoot);
+                if(!Directory.Exists(root)||IsLink(root))return;
+                Version current=AssemblyName.GetAssemblyName(target).Version;
+                bool verifiedCurrent=false;
+                foreach(string dir in Directory.EnumerateDirectories(root)){
+                    if(!StageName(Path.GetFileName(dir))||!Same(Path.GetDirectoryName(dir),root)||IsLink(dir))continue;
+                    try{
+                        string manifest=Path.Combine(dir,"manifest.txt");
+                        if(!File.Exists(manifest)||IsLink(manifest))continue;
+                        ReleaseManifest release=Check(dir);
+                        if(release.Version>current)continue; // pending future install
+                        string payload=Path.Combine(dir,release.FileName),helper=Path.Combine(dir,"SenseIQ.UpdateHelper.exe");
+                        bool recognized=true;
+                        foreach(string entry in Directory.EnumerateFileSystemEntries(dir)){
+                            if(Directory.Exists(entry)||IsLink(entry)||(!Same(entry,manifest)&&!Same(entry,payload)&&!Same(entry,helper))){recognized=false;break;}
+                        }
+                        if(!recognized)continue;
+                        if(release.Version==current){
+                            release.VerifyFile(target);verifiedCurrent=true;
+                        }
+                        // Remove the helper first. If it is still exiting, leave
+                        // its stage intact and retry on the next cleanup pass.
+                        if(!TryRemoveFile(helper))continue;
+                        if(!TryRemoveFile(payload))continue;
+                        if(!TryRemoveFile(manifest))continue;
+                        Directory.Delete(dir,false);
+                    }catch{/* Interrupted cleanup is harmless; leave the stage intact. */}
+                }
+                // Remove only named backups generated by the previous updater
+                // for this exact executable, once its new signed bytes are verified.
+                // Other downloaded copies and installations are never removed.
+                if(verifiedCurrent){
+                    string prefix=Path.GetFileName(target)+".previous-";
+                    foreach(string backup in Directory.EnumerateFiles(Path.GetDirectoryName(target),prefix+"*")){
+                        string suffix=Path.GetFileName(backup).Substring(prefix.Length);
+                        if(!System.Text.RegularExpressions.Regex.IsMatch(suffix,@"^[0-9a-f]{32}$")||IsLink(backup))continue;
+                        try{var old=AssemblyName.GetAssemblyName(backup);if(old.Name=="SenseIQ"&&old.Version<current)TryRemoveFile(backup);}catch{}
+                    }
+                }
+            }catch{/* Never prevent app startup because cleanup could not complete. */}
+        }
+        public static void StartCleanup(){
+            string target=Application.ExecutablePath,root=StageRoot;
+            if(!Directory.Exists(root))return;
+            var t=new Thread(()=>{Thread.Sleep(750);CleanupCompletedUpdates(target,root);Thread.Sleep(1250);CleanupCompletedUpdates(target,root);}){IsBackground=true,Priority=ThreadPriority.BelowNormal};
+            t.Start();
+        }
+        public static int Apply(string[] args){
+            string target=null;
+            try{
+                if(args.Length!=4)throw new IOException("Invalid updater request.");
+                target=Normalize(args[1]);CheckTarget(target);
+                string stage=Normalize(args[2]),root=Normalize(StageRoot);
+                if(!Same(Path.GetDirectoryName(stage),root)||!StageName(Path.GetFileName(stage))||IsLink(stage)||IsLink(root)||!Same(Path.GetDirectoryName(Application.ExecutablePath),stage))throw new IOException("Invalid local updater staging folder.");
+                int parent=int.Parse(args[3],CultureInfo.InvariantCulture);if(parent<=0)throw new IOException("Invalid parent process.");
+                var m=Check(stage);string payload=Path.Combine(stage,m.FileName);m.VerifyFile(payload);
+                try{using(var p=Process.GetProcessById(parent)){if(!p.HasExited&&!Same(p.MainModule.FileName,target))throw new IOException("Updater parent does not match the running app.");if(!p.HasExited&&!p.WaitForExit(30000))throw new IOException("SenseIQ did not exit; no update installed.");}}catch(ArgumentException){}
+                using(var mutex=new Mutex(false,SingleInstance.Name)){
+                    if(!SingleInstance.Take(mutex,30000))throw new IOException("Another SenseIQ window is running; no update installed.");
+                    try{ReplaceVerified(target,payload,m);}finally{mutex.ReleaseMutex();}
+                }
+                Log("Installed signed SenseIQ "+m.Version.ToString(3)+" in place");
+                using(var restarted=Process.Start(new ProcessStartInfo{FileName=target,UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(target)})){if(restarted==null)throw new IOException("Update installed. Reopen your existing SenseIQ executable.");}
+                // New instance clears this stage after this helper exits.
+                return 0;
+            }catch(Exception ex){
+                Log("Update failed: "+ex.Message);
+                MessageBox.Show("Update could not finish: "+ex.Message+"\nReopen the existing SenseIQ application from its original folder. If replacement failed, the rollback file is preserved.","SenseIQ updater",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;
+            }
+        }
         static void Log(string text){try{Directory.CreateDirectory(AppData);File.AppendAllText(Path.Combine(AppData,"update-log.txt"),DateTime.Now.ToString("s")+" "+text+Environment.NewLine);}catch{}}
     }
 }

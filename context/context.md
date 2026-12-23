@@ -1,7 +1,7 @@
 # SenseIQ — shared project context
 
 Last updated: 2026-12-22. This is the shared factual memory, not an agent-specific chat transcript.
-Current signed local release: 0.5.4.0. Next step: user-authorized real vision-model inference and Windows gameplay/lock/suspend testing.
+Current signed release: 0.5.6.0. Next step: user-authorized real vision-model inference and Windows gameplay/lock/suspend testing.
 
 ## Product
 SenseIQ is a lightweight Windows gaming utility that records actual gameplay and mouse input, then estimates sensitivity from genuine vision-model observations of saved shot frames. It is not a cheat, aim trainer, overlay, or automated aim controller. Primary use includes Warzone and Minecraft Java; supported profiles live in Calibration.cs.
@@ -13,7 +13,7 @@ SenseIQ is a lightweight Windows gaming utility that records actual gameplay and
 - Lightweight native Windows app; no unnecessary CPU/GPU/RAM burden. No idle AI process or unnecessary effects.
 - All third-party runtime binaries, models, and dependencies belong inside the application's own dependencies folder next to SenseIQ.exe. No system installation or fallback to installed Ollama/Python. OS-provided .NET/Win32 APIs are the current native platform.
 - A private portable runtime can be downloaded only with explicit approval. Download progress reflects actual response byte counts; model percentages are per-file when the total model size is unavailable. Model download success alone is not readiness: show Downloaded and working only after a real private image inference answers the random color challenge correctly. Persist the model-specific last check in dependencies/local-model-status.json; on relaunch label it as historical, not a fresh check. No idle model process or automated inference while recording. Cloud key belongs to the user; do not hardcode or expose it. Cloud frames require approval; no uploads during recording.
-- Single running instance, signed updater, saved recordings survive restarts and updates. Update executable only.
+- Single running instance and in-place signed updater. Replace the original running executable at the same filename and path; no separate installation, shortcut or versioned executable in the install folder. Preserve settings, dependencies, model files and recordings. Temporary helper/staging files are cleaned after verified installation; rollback files only retained on failure. Never delete other existing installation copies. Check for updates always uses https://raw.githubusercontent.com/BANNEDSNIPER/senseIQ/main/updates/ (no manual source selection). Every finished app update must publish reviewed source, documentation, signed manifest and verified release executable together on the public GitHub main branch. Retain versioned signed release payloads so earlier manifest downloads remain valid.
 - Never reveal signing secrets, API keys, or private gameplay. Never delete/move user recordings without permission. the project owner approved oldest completed recordings first, protect current match. In-app auto-clear explicitly opt-in with permanent-delete confirmation; current match and recoverable checkpoints are excluded. Limit is user-selectable 1-1000 GB, default 5 GB. No fixed duration cutoff; stop and preserve current footage if the budget or available disk space is exhausted.
 
 ## Architecture

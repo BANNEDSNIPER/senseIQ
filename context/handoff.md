@@ -1,5 +1,16 @@
-# GitHub setup handoff
+# Current handoff
 
+Date: 2026-12-22 (America/Chicago) - GitHub-backed in-place updater
+
+- Owner explicitly requires every finished app update to be published to GitHub as well as the local developer build. Check for updates must check GitHub and replace the same executable in place.
+- Signed 0.5.6.0 binary: 159232 bytes, SHA-256 666edb847ddc67398a591403f1e67f1b1cf735266a7bf14fc978b9398a22eb84. 0.5.5.0 intermediate local release superseded. Local signed channel retained as one-time bridge for earlier installations.
+- Updater.cs: official HTTPS GitHub raw channel fixed to BANNEDSNIPER/senseIQ main/updates; ignore legacy local source preference and request fresh manifest. Preserve RSA/size/hash/assembly checks. Atomic replacement of exact running executable path (including renamed SenseIQ exe), delete temp copies after verified success, cleanup recognized completed stages and legacy backups after restart, protect unknown files and pending releases. No extra installation; transient hidden helper required because Windows locks running executables.
+- SenseIQ.cs: GitHub channel shown read-only; Check for updates and Update & restart use existing app in place.
+- Build/QA passed fixed GitHub source, tampered payload rejection, in-place signed 0.5.4 -> 0.5.5 replacement in isolated copy, renamed executable, dependencies preserved, stage cleanup, and previous tests. Default and min screenshots inspected. No actual installed user app modified by QA. Direct network in development environment is unavailable; verify remote GitHub artifact hashes via connector and test real HTTPS updater on user's PC after bridge update.
+- Release workflow: updates/manifest.txt and exact versioned signed executable are intentionally public; commit with source and documentation in one branch update. No private key, settings, real gameplay or AI models. Keep earlier signed payloads for in-flight clients.
+- QA record: qa/github-updater-0.5.6.md. Next: use existing app's Updates page to install this bridge release once, then check again to see GitHub channel.
+
+## Previous session (GitHub setup)
 Date: 2026-12-22 (America/Chicago) - SenseIQ public repository
 
 - Repository: https://github.com/BANNEDSNIPER/senseIQ. Owner explicitly changed the requested visibility to public after creating the repository. Publish only reviewed source, project documentation, skills, QA summaries and test code.
