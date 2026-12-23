@@ -187,6 +187,46 @@ namespace SenseIQ {
             Updater.CleanupCompletedUpdates(target,stageRoot);
             Require(!Directory.Exists(stage)&&!File.Exists(legacy)&&Directory.Exists(unknownStage)&&File.Exists(pendingTarget)&&File.Exists(renamed)&&File.Exists(target),"verified completed helper and legacy rollback cleaned; other executable copies and unknown stage preserved");
         }
+        // Parser/math fixtures only. These are not model calls, gameplay or
+        // production-generated observations.
+        static VisionObservation OutcomeFixture(string outcome,double target,string confidence="high"){
+            string json=VisionAI.Json().Serialize(new{status="opponent",confidence="high",usable_flick=true,target_x=target,target_y=500,reticle_x=500,reticle_y=500,evidence="Synthetic fixture for response structure only",outcome=outcome,outcome_confidence=confidence,outcome_evidence="Synthetic fixture outcome evidence only"});
+            var o=VisionAI.Parse(json);o.Provider="QA protocol fixture";o.ActualModel="fixture-model";return o;
+        }
+        static Sample OutcomeSample(Recording r,int n,string outcome,double target,bool after=true){
+            long t=1000+n*1000;var s=new Sample{Click=t,Frame=new Frame{T=t-20,File=r.Frames[0].File},Before=new Frame{T=t-160,File=r.Frames[0].File},After=after?new Frame{T=t+180,File=r.Frames[0].File}:null,MoveDeg=10,Consistency=1};
+            Analyzer.ApplyObservation(r,s,OutcomeFixture(outcome,target));return s;
+        }
+        static void CheckSensitivityReview(Recording r,string root){
+            var under=new List<Sample>{OutcomeSample(r,0,"hit",500),OutcomeSample(r,1,"miss",520),OutcomeSample(r,2,"miss",520)};
+            var u=Analyzer.Summarize(under);
+            Require(u.Enough&&u.Hits==1&&u.Misses==2&&u.Under==2&&u.Gain>1&&u.Gain<=1.08,"evidence-based test: repeated undershoots increase sensitivity, hit stabilizes estimate");
+            var over=new List<Sample>{OutcomeSample(r,0,"hit",500),OutcomeSample(r,1,"miss",480),OutcomeSample(r,2,"miss",480)};
+            var o=Analyzer.Summarize(over);
+            Require(o.Enough&&o.Hits==1&&o.Misses==2&&o.Over==2&&o.Gain<1&&o.Gain>=.92,"evidence-based test: repeated overshoots reduce sensitivity");
+            var mixed=new List<Sample>{OutcomeSample(r,0,"hit",500),OutcomeSample(r,1,"miss",480),OutcomeSample(r,2,"miss",520)};
+            Require(Analyzer.Summarize(mixed).Gain==1,"contradictory miss directions do not force a sensitivity change");
+            Require(!Analyzer.Summarize(new List<Sample>{under[0],under[1]}).Enough,"too few usable observations do not produce a recommendation");
+            var alignment=new List<Sample>{OutcomeSample(r,0,"unknown",520),OutcomeSample(r,1,"unknown",520,false),OutcomeSample(r,2,"unknown",520)};
+            var a=Analyzer.Summarize(alignment);
+            Require(a.Enough&&a.Hits==0&&a.Misses==0&&a.Unknown==3&&a.AlignmentOnly==3&&a.Gain>1&&a.Gain<=1.05,"clear model aim alignment can support cautious adjustment without inventing hits or misses");
+            var withoutAfter=OutcomeSample(r,0,"hit",500,false);
+            Require(!Analyzer.KnownOutcome(withoutAfter),"no post-shot frame means no claimed hit or miss");
+            var poor=OutcomeFixture("miss",520,"low");Analyzer.ApplyObservation(r,withoutAfter,poor);
+            Require(!Analyzer.KnownOutcome(withoutAfter),"low confidence outcome remains uncertain");
+            bool invalid=false;try{VisionAI.Parse("{\"status\":\"opponent\",\"confidence\":\"high\",\"usable_flick\":true,\"target_x\":500,\"target_y\":500,\"reticle_x\":500,\"reticle_y\":500,\"evidence\":\"fixture\"}");}catch(IOException){invalid=true;}
+            Require(invalid,"parser rejects old missing-outcome response rather than inventing result");
+            var temporal=new Recording{Folder=r.Folder,Game=r.Game,DPI=r.DPI,Sens=r.Sens,Cm=r.Cm,Fov=r.Fov,Fps=r.Fps};
+            for(int i=0;i<12;i++){
+                long t=1000+i*1000;temporal.Shots.Add(t);
+                temporal.Frames.Add(new Frame{T=t-160,File=r.Frames[0].File});
+                temporal.Frames.Add(new Frame{T=t-20,File=r.Frames[0].File});
+                temporal.Frames.Add(new Frame{T=t+180,File=r.Frames[0].File});
+            }
+            var small=Analyzer.SelectShots(temporal,4);var large=Analyzer.SelectShots(temporal,8);
+            Require(small.Count==4&&large.Count==8&&small[0].Click==1000&&small[3].Click==12000&&small.TrueForAll(x=>large.Exists(y=>x.Click==y.Click)),"progressive samples span entire match and extend budget without discarding earlier shot IDs");
+            Require(small.TrueForAll(x=>x.MoveDeg==0&&x.After!=null),"static aim shots retained for genuine AI outcome review; later frame selected");
+        }
         public static int Main(string[] args) {
             try {
                 Require(Updater.GetFeed()=="https://raw.githubusercontent.com/BANNEDSNIPER/senseIQ/main/updates/"&&Updater.ValidateFeed(Updater.GetFeed())==Updater.GetFeed(),"updates always use official GitHub channel regardless of old local settings");
@@ -208,7 +248,7 @@ namespace SenseIQ {
                 Require(latest!=null && latest.Folder==fixture,"newer damaged recording skipped; intact checkpoint restored");
                 var shots=Analyzer.SelectShots(latest,24);
                 int n,o,u,c;Analyzer.Recommendation(shots,out n,out o,out u,out c);
-                Require(shots.Count==12 && n==0,"shot selection produces no invented AI results");
+                Require(shots.Count==12 && n==0,"shot selection produces no invented AI results");CheckSensitivityReview(latest,root);
                 bool noKey=false;try{VisionAI.CheckCloud(new AiSettings());}catch(IOException e){noKey=e.Message.Contains("API key");}
                 Require(noKey,"cloud model request rejected locally without a key");
                 Require(!PortableRuntime.Installed,"no app-owned runtime installed in isolated test directory");

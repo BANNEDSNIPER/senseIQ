@@ -46,9 +46,9 @@ namespace SenseIQ {
         static bool Inside(string path,string parent){return Normalize(path).StartsWith(Normalize(parent)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);}
         static bool IsLink(string path){return (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0;}
         static readonly Regex FramePattern=new Regex(@"^frame[0-9]{6,10}\.jpg$",RegexOptions.CultureInvariant);
-        static readonly Regex TempPattern=new Regex(@"^(frames|clicks|mouse|session)\.tsv\.[0-9a-f]{32}\.tmp$|^ai-observations-v1\.json\.(tmp|backup)-[0-9a-f]{32}$",RegexOptions.CultureInvariant);
+        static readonly Regex TempPattern=new Regex(@"^(frames|clicks|mouse|session)\.tsv\.[0-9a-f]{32}\.tmp$|^ai-observations-v[12]\.json\.(tmp|backup)-[0-9a-f]{32}$",RegexOptions.CultureInvariant);
         static bool KnownFile(string name){
-            return FramePattern.IsMatch(name)||TempPattern.IsMatch(name)||name=="session.tsv"||name=="frames.tsv"||name=="clicks.tsv"||name=="mouse.tsv"||name=="ai-observations-v1.json"||name=="sensitivity-ai-report.txt";
+            return FramePattern.IsMatch(name)||TempPattern.IsMatch(name)||name=="session.tsv"||name=="frames.tsv"||name=="clicks.tsv"||name=="mouse.tsv"||name=="ai-observations-v1.json"||name=="ai-observations-v2.json"||name=="sensitivity-ai-report.txt";
         }
         Entry Inspect(string folder){
             string path=Normalize(folder);

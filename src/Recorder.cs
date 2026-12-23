@@ -173,26 +173,111 @@ namespace SenseIQ {
         public Frame Frame,Before,After; public long Click; public double MoveDeg,Consistency; public int ImageWidth,ImageHeight; public VisionObservation Observation;
         public bool Reviewed,Accepted; public PointF Aim,Reticle; public double Ratio,Error;public string Reason;
     }
+    sealed class ReviewSummary {
+        public int Reviewed,Hits,Misses,Unknown,Usable,Over,Under,Centered,HitAnchors,AlignmentOnly;
+        public double Gain=1;
+        public bool Enough;
+    }
     static class Analyzer {
-        // This selects temporal samples from actual mouse input and saved frames.
-        // It does not examine pixels or assign enemy labels. Only a vision model can supply observations.
-        public static List<Sample> SelectShots(Recording r,int limit){var all=new List<Sample>();if(r.Frames.Count==0)return all;int fi=0,mi=0;double deg=r.Cm>0?360*2.54/(r.DPI*r.Cm):0;
-            foreach(long shot in r.Shots){while(fi+1<r.Frames.Count&&r.Frames[fi+1].T<=shot)fi++;Frame f=r.Frames[fi];if(f.T>shot||shot-f.T>110)continue;while(mi<r.Moves.Count&&r.Moves[mi].T<f.T-200)mi++;int dx=0,abs=0;for(int j=mi;j<r.Moves.Count&&r.Moves[j].T<=f.T;j++){dx+=r.Moves[j].X;abs+=r.Moves[j].AbsX;}double move=dx*deg,consistency=abs==0?0:Math.Abs((double)dx)/abs;if(consistency<.65||(deg>0?Math.Abs(move)<2:Math.Abs(dx)<15))continue;var s=new Sample{Frame=f,Click=shot,MoveDeg=move,Consistency=consistency};
-                for(int j=fi-1;j>=0&&f.T-r.Frames[j].T<=350;j--){if(f.T-r.Frames[j].T>=110){s.Before=r.Frames[j];break;}}
-                for(int j=fi+1;j<r.Frames.Count&&r.Frames[j].T-shot<=180;j++){if(r.Frames[j].T>=shot+25){s.After=r.Frames[j];break;}}
-                all.Add(s);}
-            if(all.Count<=limit)return all;var selected=new List<Sample>();for(int i=0;i<limit;i++)selected.Add(all[(int)((long)i*all.Count/limit)]);return selected;}
-        public static void ApplyObservation(Recording r,Sample s,VisionObservation o){s.Observation=o;s.Reviewed=o!=null&&!string.IsNullOrEmpty(o.Raw);s.Accepted=false;if(o==null){s.Reason="Awaiting actual model output";return;}if(!string.IsNullOrEmpty(o.Error)){s.Reason="Model request failed: "+o.Error;return;}
-            using(var img=new Bitmap(Path.Combine(r.Folder,s.Frame.File))){s.ImageWidth=img.Width;s.ImageHeight=img.Height;s.Aim=new PointF((float)(o.TargetX*img.Width/1000),(float)(o.TargetY*img.Height/1000));s.Reticle=new PointF((float)(o.ReticleX*img.Width/1000),(float)(o.ReticleY*img.Height/1000));}
-            if(o.ExcludedByUser){s.Reason="Excluded by user";return;}if(!o.Eligible){s.Reason="Model did not identify a high-confidence usable opponent/flick.";return;}if(r.Cm<=0||Math.Abs(s.MoveDeg)<2){s.Reason="Model observation available, but no reliable angular calibration.";return;}
-            double t=Math.Atan((o.TargetX-500)/500*Math.Tan(r.Fov*Math.PI/360));double q=Math.Atan((o.ReticleX-500)/500*Math.Tan(r.Fov*Math.PI/360));s.Error=(t-q)*180/Math.PI;double ratio=1+s.Error/s.MoveDeg;if(Math.Abs(s.Error/s.MoveDeg)>.8){s.Reason="Model observation excluded from sensitivity math: residual inconsistent with measured input.";return;}
-            s.Ratio=Math.Max(.75,Math.Min(1.25,ratio));s.Accepted=true;s.Reason="Model observation included; estimate remains provisional.";}
-        public static double Recommendation(List<Sample> ss,out int n,out int over,out int under,out int centered,int minimum=5){var a=new List<double>();over=under=centered=0;foreach(var s in ss)if(s.Accepted){a.Add(s.Ratio);if(Math.Abs(s.Error)<1)centered++;else if(s.Error*s.MoveDeg<0)over++;else under++;}n=a.Count;if(n<minimum)return 1;a.Sort();double med=n%2==1?a[n/2]:(a[n/2-1]+a[n/2])/2;return n<12?Math.Max(.92,Math.Min(1.08,med)):Math.Max(.85,Math.Min(1.15,med));}
+        // Select recorded clicks throughout the session. This is temporal
+        // sampling, not enemy classification. Low movement and inconsistent
+        // movement are still reviewed for outcome; only math is gated later.
+        public static List<Sample> SelectShots(Recording r,int limit){
+            var all=new List<Sample>();if(r.Frames.Count==0||limit<=0)return all;
+            int fi=0,mi=0;double deg=r.Cm>0&&r.DPI>0?360*2.54/(r.DPI*r.Cm):0;
+            for(int si=0;si<r.Shots.Count;si++){
+                long shot=r.Shots[si];
+                if(all.Count>0&&shot-all[all.Count-1].Click<350)continue;
+                while(fi+1<r.Frames.Count&&r.Frames[fi+1].T<=shot)fi++;
+                Frame f=r.Frames[fi];if(f.T>shot||shot-f.T>150)continue;
+                while(mi<r.Moves.Count&&r.Moves[mi].T<f.T-250)mi++;
+                int dx=0,abs=0;for(int j=mi;j<r.Moves.Count&&r.Moves[j].T<=f.T;j++){dx+=r.Moves[j].X;abs+=r.Moves[j].AbsX;}
+                var s=new Sample{Frame=f,Click=shot,MoveDeg=dx*deg,Consistency=abs==0?0:Math.Abs((double)dx)/abs};
+                for(int j=fi-1;j>=0&&f.T-r.Frames[j].T<=350;j--){if(f.T-r.Frames[j].T>=125){s.Before=r.Frames[j];break;}}
+                // Prefer feedback ~180ms after the click, never choose a frame
+                // after another recorded click. Without a later frame, the
+                // actual outcome is unknown even if the model guesses otherwise.
+                long next=si+1<r.Shots.Count?r.Shots[si+1]:long.MaxValue;
+                long best=long.MaxValue;
+                for(int j=fi+1;j<r.Frames.Count;j++){
+                    var after=r.Frames[j];long dt=after.T-shot;
+                    if(dt>450||after.T>=next)break;
+                    if(dt<40)continue;
+                    long distance=Math.Abs(dt-180);
+                    if(distance<best){best=distance;s.After=after;}
+                }
+                all.Add(s);
+            }
+            if(all.Count<=limit)return all;
+            // Progressive spread: increasing the budget retains previously
+            // sampled clicks while filling gaps throughout the match.
+            var chosen=new List<int>{0};if(limit>1)chosen.Add(all.Count-1);
+            while(chosen.Count<limit){
+                chosen.Sort();int at=-1,gap=1;
+                for(int i=1;i<chosen.Count;i++){int g=chosen[i]-chosen[i-1];if(g>gap){gap=g;at=i;}}
+                if(at<0)break;chosen.Add(chosen[at-1]+gap/2);
+            }
+            chosen.Sort();var selected=new List<Sample>();foreach(int i in chosen)selected.Add(all[i]);return selected;
+        }
+        public static bool KnownOutcome(Sample s){
+            return s.After!=null&&s.Observation!=null&&s.Observation.KnownOutcome;
+        }
+        public static void ApplyObservation(Recording r,Sample s,VisionObservation o){
+            s.Observation=o;s.Reviewed=o!=null&&!string.IsNullOrEmpty(o.Raw);s.Accepted=false;s.Ratio=1;s.Error=0;
+            if(o==null){s.Reason="Awaiting actual model output.";return;}
+            if(!string.IsNullOrEmpty(o.Error)){s.Reason="Model request failed: "+o.Error;return;}
+            using(var img=new Bitmap(Path.Combine(r.Folder,s.Frame.File))){
+                s.ImageWidth=img.Width;s.ImageHeight=img.Height;s.Aim=new PointF((float)(o.TargetX*img.Width/1000),(float)(o.TargetY*img.Height/1000));s.Reticle=new PointF((float)(o.ReticleX*img.Width/1000),(float)(o.ReticleY*img.Height/1000));
+            }
+            if(o.ExcludedByUser){s.Reason="Excluded by user.";return;}
+            bool known=KnownOutcome(s);if(!known&&o.Confidence!="high"){s.Reason="Shot outcome and aim confidence are insufficient.";return;}
+            if(!o.Eligible){s.Reason=known?"Model outcome counted; no reliable simple horizontal aim correction.":"Outcome and aim alignment uncertain; excluded.";return;}
+            if(r.Cm<=0||r.DPI<=0||Math.Abs(s.MoveDeg)<.75||s.Consistency<.55){
+                s.Reason=known?"Model outcome counted; measured movement is too small or inconsistent for sensitivity math.":"Outcome uncertain; measured movement is too small or inconsistent for sensitivity math.";return;
+            }
+            double t=Math.Atan((o.TargetX-500)/500*Math.Tan(r.Fov*Math.PI/360));
+            double q=Math.Atan((o.ReticleX-500)/500*Math.Tan(r.Fov*Math.PI/360));
+            s.Error=(t-q)*180/Math.PI;
+            if(known&&o.Outcome=="hit"){s.Ratio=1;s.Accepted=true;s.Reason="Model-observed hit supports testing the current setting.";return;}
+            double residual=s.Error/s.MoveDeg;
+            if(Math.Abs(s.Error)<.35||Math.Abs(residual)>.8){s.Reason=known?"Miss counted; direction or measured correction is unreliable.":"Outcome uncertain; directional correction is unreliable.";return;}
+            s.Ratio=Math.Max(.75,Math.Min(1.25,1+residual));s.Accepted=true;
+            s.Reason=known?(residual<0?"Model-observed miss with overshoot evidence.":"Model-observed miss with undershoot evidence."):(residual<0?"Model-observed overshoot; actual shot outcome uncertain.":"Model-observed undershoot; actual shot outcome uncertain.");
+        }
+        public static ReviewSummary Summarize(List<Sample> ss,int minimum=3){
+            var r=new ReviewSummary();var ratios=new List<double>();
+            if(ss==null)return r;
+            foreach(var s in ss){
+                var o=s.Observation;
+                if(o==null||string.IsNullOrEmpty(o.Raw))continue;
+                r.Reviewed++;bool known=KnownOutcome(s);if(!known)r.Unknown++;else if(o.Outcome=="hit")r.Hits++;else r.Misses++;
+                if(!s.Accepted)continue;
+                r.Usable++;if(!known)r.AlignmentOnly++;
+                if(known&&o.Outcome=="hit"){r.HitAnchors++;r.Centered++;continue;}
+                if(s.Ratio<1)r.Over++;else if(s.Ratio>1)r.Under++;else {r.Centered++;continue;}
+                ratios.Add(s.Ratio);
+            }
+            r.Enough=r.Usable>=minimum;
+            if(!r.Enough||ratios.Count==0)return r;
+            // An adjustment needs repeated model-observed directional aim errors rather than a
+            // single outlier. Successful shots and alignment-only evidence temper the correction. Conflicting
+            // miss directions support retesting the current setting.
+            int dominant=Math.Max(r.Over,r.Under);
+            if(dominant<2||dominant*2<=ratios.Count)return r;
+            ratios.Sort();double med=ratios.Count%2==1?ratios[ratios.Count/2]:(ratios[ratios.Count/2-1]+ratios[ratios.Count/2])/2;
+            if((r.Over>r.Under&&med>=1)||(r.Under>r.Over&&med<=1))return r;
+            double weightedMisses=ratios.Count-.5*r.AlignmentOnly;double gain=1+(med-1)*weightedMisses/r.Usable;
+            double bound=r.AlignmentOnly==r.Usable?.05:r.Usable<10?.08:.15;
+            r.Gain=Math.Max(1-bound,Math.Min(1+bound,gain));return r;
+        }
+        public static double Recommendation(List<Sample> ss,out int n,out int over,out int under,out int centered,int minimum=3){
+            var review=Summarize(ss,minimum);n=review.Usable;over=review.Over;under=review.Under;centered=review.Centered;return review.Gain;
+        }
     }
     static class AiCache {
-        static string FilePath(Recording r){return Path.Combine(r.Folder,"ai-observations-v1.json");}
+        static string FilePath(Recording r){return Path.Combine(r.Folder,"ai-observations-v2.json");}
         public static void Save(Recording r,AiSettings settings,List<Sample> samples){var records=new List<object>();foreach(var s in samples){var o=s.Observation;if(o==null||string.IsNullOrEmpty(o.Raw))continue;records.Add(new{frame=s.Frame.File,click=s.Click,model=o.ActualModel,provider=o.Provider,response_id=o.ResponseId,raw=o.Raw,input_tokens=o.InputTokens,output_tokens=o.OutputTokens,excluded=o.ExcludedByUser});}
-            string path=FilePath(r),tmp=path+".tmp-"+Guid.NewGuid().ToString("N");string data=VisionAI.Json().Serialize(new{format="SenseIQ-AI1",requested_model=settings.Model,cloud=settings.Cloud,limit=settings.Limit,records=records});File.WriteAllText(tmp,data,new System.Text.UTF8Encoding(false));if(File.Exists(path)){string backup=path+".backup-"+Guid.NewGuid().ToString("N");File.Replace(tmp,path,backup);File.Delete(backup);}else File.Move(tmp,path);}
-        public static List<Sample> Load(Recording r,AiSettings settings){string path=FilePath(r);if(!File.Exists(path))return null;try{var d=VisionAI.Dict(VisionAI.Json().DeserializeObject(File.ReadAllText(path)));if(VisionAI.Str(d,"format")!="SenseIQ-AI1"||VisionAI.Str(d,"requested_model")!=settings.Model||VisionAI.Bool(d,"cloud")!=settings.Cloud||VisionAI.Int(d,"limit")!=settings.Limit)return null;object items;if(!d.TryGetValue("records",out items)||!(items is object[]))return null;var samples=Analyzer.SelectShots(r,settings.Limit);foreach(var item in (object[])items){var rec=VisionAI.Dict(item);string file=VisionAI.Str(rec,"frame");long click=Convert.ToInt64(rec["click"],CultureInfo.InvariantCulture);foreach(var s in samples){if(s.Frame.File!=file||s.Click!=click)continue;var o=VisionAI.Parse(VisionAI.Str(rec,"raw"));o.ActualModel=VisionAI.Str(rec,"model");o.Provider=VisionAI.Str(rec,"provider");o.ResponseId=VisionAI.Str(rec,"response_id");o.InputTokens=VisionAI.Int(rec,"input_tokens");o.OutputTokens=VisionAI.Int(rec,"output_tokens");o.ExcludedByUser=VisionAI.Bool(rec,"excluded");if(string.IsNullOrEmpty(o.ActualModel)||string.IsNullOrEmpty(o.Provider))break;Analyzer.ApplyObservation(r,s,o);break;}}return samples;}catch{return null;}}
+            string path=FilePath(r),tmp=path+".tmp-"+Guid.NewGuid().ToString("N");string data=VisionAI.Json().Serialize(new{format="SenseIQ-AI2",requested_model=settings.Model,cloud=settings.Cloud,limit=settings.Limit,records=records});File.WriteAllText(tmp,data,new System.Text.UTF8Encoding(false));if(File.Exists(path)){string backup=path+".backup-"+Guid.NewGuid().ToString("N");File.Replace(tmp,path,backup);File.Delete(backup);}else File.Move(tmp,path);}
+        public static List<Sample> Load(Recording r,AiSettings settings){string path=FilePath(r);if(!File.Exists(path))return null;try{var d=VisionAI.Dict(VisionAI.Json().DeserializeObject(File.ReadAllText(path)));if(VisionAI.Str(d,"format")!="SenseIQ-AI2"||VisionAI.Str(d,"requested_model")!=settings.Model||VisionAI.Bool(d,"cloud")!=settings.Cloud)return null;object items;if(!d.TryGetValue("records",out items)||!(items is object[]))return null;var samples=Analyzer.SelectShots(r,settings.Limit);foreach(var item in (object[])items){var rec=VisionAI.Dict(item);string file=VisionAI.Str(rec,"frame");long click=Convert.ToInt64(rec["click"],CultureInfo.InvariantCulture);foreach(var s in samples){if(s.Frame.File!=file||s.Click!=click)continue;var o=VisionAI.Parse(VisionAI.Str(rec,"raw"));o.ActualModel=VisionAI.Str(rec,"model");o.Provider=VisionAI.Str(rec,"provider");o.ResponseId=VisionAI.Str(rec,"response_id");o.InputTokens=VisionAI.Int(rec,"input_tokens");o.OutputTokens=VisionAI.Int(rec,"output_tokens");o.ExcludedByUser=VisionAI.Bool(rec,"excluded");if(string.IsNullOrEmpty(o.ActualModel)||string.IsNullOrEmpty(o.Provider))break;Analyzer.ApplyObservation(r,s,o);break;}}return samples;}catch{return null;}}
     }
 }

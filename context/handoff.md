@@ -1,5 +1,14 @@
 # Current handoff
 
+Date: 2026-12-22 (America/Chicago) - Gameplay sensitivity review, 0.5.7
+
+- User wants the actual sensitivity to try based on gameplay hits and misses, not a target-confirmation workflow or invented analysis. Review gameplay opens after capture and shows the recommendation prominently when enough reliable evidence exists.
+- The model receives sampled click images across the full saved match; it must return a hit/miss/unknown outcome, confidence and visible evidence. No missing marker or inaccurate crosshair alone counts as a confirmed miss. The review uses calibrated mouse movement and model aim geometry for bounded directional estimates; observed hits temper changes, conflicting directions may retain the current setting, and high-confidence alignment-only evidence is explicitly labeled. Model schema v2 has a separate cache; old observations cannot masquerade as outcomes. Increasing the request cap preserves earlier sample IDs.
+- Verified signed 0.5.7.0 payload: 164864 bytes, SHA-256 b66f9c980ee15c839833d34c081ec3abfde756238f7b67473bff011bf3a7a2d0. Existing in-place GitHub updater unchanged. Keep all previous signed payloads.
+- Native build, lifecycle, synthetic outcome/parser/math tests, sample selection, storage regressions, and prior updater tests passed. Default and min review layouts inspected. Previous updater verified the new signed version. See qa/gameplay-review-0.5.7.md.
+- Real gameplay accuracy is not yet verified on the user's recordings. No actual cloud/local inference performed during QA. Low resolution/frame rate, recoil, automatic fire, obstructed indicators and movement can make outcomes uncertain; the number is a suggested setting to test, not a proven optimum. Use Review gameplay on a real recording and increase Max shot requests if evidence is insufficient. No live detection, auto aim, or unsolicited uploads.
+
+## Previous session (0.5.6)
 Date: 2026-12-22 (America/Chicago) - GitHub-backed in-place updater
 
 - Owner explicitly requires every finished app update to be published to GitHub as well as the local developer build. Check for updates must check GitHub and replace the same executable in place.

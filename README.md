@@ -1,8 +1,12 @@
 # SenseIQ development project
 
-Current signed GitHub release: **0.5.6** (Windows x64 native WinForms).
+Current signed GitHub release: **0.5.7** (Windows x64 native WinForms).
 
 For a first installation, download the current signed executable from updates/. Existing installations use Updates → Check for updates. The checked-in dependencies directory is only a placeholder. Cloud API is default; local models require explicitly approved portable downloads inside the application's dependencies folder. The AI models page shows live runtime bytes/total/percentage and model file progress; verification and extraction are shown separately. The local model is marked Downloaded and working only after a real private image test completes correctly. Click Test local model to verify an existing download; last check history is saved without keeping the model loaded.
+
+## Gameplay sensitivity review
+
+After stopping capture, choose Review gameplay (or reload an earlier recording). SenseIQ asks the selected real vision model to review sampled click moments throughout the saved match, including pre-click, click and available post-click images. The review shows model-observed hits, misses and uncertain outcomes, plus directional aim evidence from recorded mouse movement. With enough usable evidence, it displays a suggested in-game sensitivity to try; unclear shots are not counted as hits or misses, and the current setting may be recommended if the evidence is mixed. Increase Max shot requests on the AI models page to review more samples. Cloud analysis requires explicit approval; the application never adjusts game settings or analyzes enemies live.
 
 ## Shared AI-agent memory
 

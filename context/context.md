@@ -1,14 +1,14 @@
 # SenseIQ — shared project context
 
 Last updated: 2026-12-22. This is the shared factual memory, not an agent-specific chat transcript.
-Current signed release: 0.5.6.0. Next step: user-authorized real vision-model inference and Windows gameplay/lock/suspend testing.
+Current signed release: 0.5.7.0. Next step: user-authorized real vision-model inference and Windows gameplay/lock/suspend testing.
 
 ## Product
 SenseIQ is a lightweight Windows gaming utility that records actual gameplay and mouse input, then estimates sensitivity from genuine vision-model observations of saved shot frames. It is not a cheat, aim trainer, overlay, or automated aim controller. Primary use includes Warzone and Minecraft Java; supported profiles live in Calibration.cs.
 
 ## Hard requirements from the project owner
 - Cloud vision API default, portable local vision model optional. Use actual model responses, no hardwired enemy detector, no invented analysis, and no recommendation with insufficient evidence.
-- Analyze only after gameplay capture finishes. No injection, memory reading, live enemy classification, aim assistance or input automation.
+- Review sampled clicks spread throughout the saved match, including available before/after frames. Require explicit actual model evidence for hit/miss classification; unknown is not a miss. Use clear observed directional error and measured mouse movement for a bounded suggestion; actual hits temper adjustments. Show the numeric in-game sensitivity to try prominently only with enough reliable evidence. Analyze only after gameplay capture finishes. No injection, memory reading, live enemy classification, aim assistance or input automation.
 - No user-facing cm/360 measurement task. Keep sensitivity in game units; DPI and horizontal FOV provide calibration. Label estimates and limitations.
 - Lightweight native Windows app; no unnecessary CPU/GPU/RAM burden. No idle AI process or unnecessary effects.
 - All third-party runtime binaries, models, and dependencies belong inside the application's own dependencies folder next to SenseIQ.exe. No system installation or fallback to installed Ollama/Python. OS-provided .NET/Win32 APIs are the current native platform.
@@ -18,7 +18,7 @@ SenseIQ is a lightweight Windows gaming utility that records actual gameplay and
 
 ## Architecture
 - `src/SenseIQ.cs`: native WinForms UI, window capture control, replay and model lifecycle. SenseButton.cs provides bounded paint-only feedback.
-- `src/Recorder.cs`: saved JPEG frames, actual raw mouse input, shot selection and model-based math/cache.
+- `src/Recorder.cs`: saved JPEG frames, actual raw mouse input, progressive match-wide click sampling, evidence-based hit/miss/uncertain review, calibrated bounded sensitivity estimates and schema-v2 model cache.
 - `src/VisionAI.cs`: cloud API, app-owned portable runtime/model paths, response validation.
 - `src/Calibration.cs`: game-specific angular calibration and displayed sensitivity.
 - `src/RecordingLibrary.cs`: list and restore completed recordings and recoverable checkpoints (user AppData).
