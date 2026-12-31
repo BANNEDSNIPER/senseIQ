@@ -11,6 +11,7 @@ namespace SenseIQ {
     static class Program {
         [STAThread] static void Main(string[] args){
             if(args.Length>0&&args[0]=="--apply-update"){Environment.Exit(Updater.Apply(args));return;}
+            if(args.Length>0&&args[0]=="--uninstall-helper"){Environment.Exit(Uninstaller.Apply(args));return;}
             if(args.Length>0&&args[0]=="--self-test"){Environment.Exit(LiveChecks.Run());return;}
             Native.SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             if(args.Length>1&&args[0]=="--preview"){
@@ -27,9 +28,9 @@ namespace SenseIQ {
         static readonly Color Bg=Color.FromArgb(19,20,24),PanelColor=Color.FromArgb(27,29,34),InputColor=Color.FromArgb(37,38,46),Ink=Color.FromArgb(240,241,245),Muted=Color.FromArgb(170,175,190),Accent=Color.FromArgb(176,157,244),Green=Color.FromArgb(104,223,175);
         readonly Panel[] pages=new Panel[3];readonly Button[] tabs=new Button[3];readonly Stopwatch clock=Stopwatch.StartNew();
         readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer();readonly bool diagnostic;
-        Button game;readonly string[] profiles={"Warzone","Minecraft Java","Counter-Strike 2","Valorant","Fortnite","Apex Legends","Overwatch 2"};NumericUpDown sens,fov;CheckBox gpu;Button sessionButton,finishButton,setupButton,testButton,checkUpdate,installUpdate;
+        Button game;readonly string[] profiles={"Warzone","Minecraft Java","Counter-Strike 2","Valorant","Fortnite","Apex Legends","Overwatch 2"};NumericUpDown sens,fov;CheckBox gpu;Button sessionButton,finishButton,setupButton,testButton,checkUpdate,installUpdate,uninstallButton;
         Label sessionStatus,summary,hitLabel,missLabel,unknownLabel,result,detail,aiStatus,modelProgress,updateStatus,latestVersion;
-        ProgressBar progress;IntPtr rawBuffer=Marshal.AllocHGlobal(128);bool raw,hotkey,pending,closing,settingUp,updating;
+        ProgressBar progress;IntPtr rawBuffer=Marshal.AllocHGlobal(128);bool raw,hotkey,pending,closing,settingUp,updating,uninstalling;
         long deadline;LiveSession session;SessionResult final;string sessionGame;double sessionSens;
         volatile DownloadProgress download;volatile string setupNotice="";LocalModelReadiness receipt;bool checkedThisRun;
         ReleaseManifest release;string updateNotice="Check the official signed GitHub channel.";
@@ -38,7 +39,7 @@ namespace SenseIQ {
             var header=new Panel{Dock=DockStyle.Top,Height=111,BackColor=Bg};Controls.Add(header);
             header.Controls.Add(LabelAt("SenseIQ",24,true,Ink,24,17,280,42));header.Controls.Add(LabelAt("Local gameplay sensitivity coach",10,false,Muted,26,60,360,23));
             var version=LabelAt("v"+Updater.Current.ToString(3)+" • Test build",9,false,Muted,670,24,205,22);version.Anchor=AnchorStyles.Top|AnchorStyles.Right;version.TextAlign=ContentAlignment.MiddleRight;header.Controls.Add(version);
-            for(int i=0;i<3;i++){int index=i;tabs[i]=ButtonAt(new[]{"Session","Local AI","Updates"}[i],24+146*i,86,136,34,false);tabs[i].Click+=(s,e)=>ShowPage(index);header.Controls.Add(tabs[i]);}header.Height=132;
+            for(int i=0;i<3;i++){int index=i;tabs[i]=ButtonAt(new[]{"Session","Local AI","App & updates"}[i],24+146*i,86,136,34,false);tabs[i].Click+=(s,e)=>ShowPage(index);header.Controls.Add(tabs[i]);}header.Height=132;
             var body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(24,0,24,22),BackColor=Bg};Controls.Add(body);body.BringToFront();
             for(int i=0;i<pages.Length;i++){pages[i]=new Panel{Dock=DockStyle.Fill,BackColor=Bg,Visible=false};body.Controls.Add(pages[i]);}
             BuildSession();BuildModel();BuildUpdates();
@@ -104,8 +105,9 @@ namespace SenseIQ {
             installUpdate=ButtonAt("Update & restart",210,115,175,36,false);installUpdate.Click+=(s,e)=>InstallUpdate();card.Controls.Add(installUpdate);
             var gh=ButtonAt("Open GitHub",397,115,150,36,false);gh.Click+=(s,e)=>{try{Process.Start("https://github.com/BANNEDSNIPER/senseIQ/tree/main/updates");}catch(Exception ex){updateNotice=ex.Message;RefreshUi();}};card.Controls.Add(gh);
             updateStatus=LabelAt(updateNotice,10,false,Muted,18,168,790,65);card.Controls.Add(updateStatus);
+            var remove=Card(page,258,153);remove.Controls.Add(LabelAt("Uninstall SenseIQ",16,true,Ink,18,12,750,35));remove.Controls.Add(LabelAt("Remove this app, downloaded AI models, portable runtime and app data. You can choose whether to keep older recordings.",10,false,Muted,18,53,790,48));uninstallButton=ButtonAt("Uninstall SenseIQ",18,105,190,36,false);uninstallButton.ForeColor=Color.FromArgb(255,155,155);uninstallButton.FlatAppearance.BorderColor=Color.FromArgb(175,79,79);uninstallButton.Click+=(a,b)=>RequestUninstall();remove.Controls.Add(uninstallButton);
         }
-        bool Busy{get{return session!=null||pending||settingUp||updating;}}
+        bool Busy{get{return session!=null||pending||settingUp||updating||uninstalling;}}
         bool ModelVerified{get{return PortableRuntime.Installed&&receipt!=null&&receipt.Matches(Model)&&receipt.Verified;}}
         void LoadPreferences(){
             try{string p=Path.Combine(PortableRuntime.Root,"live-settings.json");if(!File.Exists(p))return;
@@ -171,6 +173,25 @@ namespace SenseIQ {
             var m=release;string target=Application.ExecutablePath;updating=true;updateNotice="Staging signed update…";RefreshUi();
             new Thread(()=>{try{string stage=Updater.Stage(Updater.GetFeed(),m);if(!closing)BeginInvoke(new Action(()=>{try{Updater.BeginInstall(stage,target);Close();}catch(Exception ex){updating=false;updateNotice=ex.Message;RefreshUi();}}));}catch(Exception ex){if(!closing)try{BeginInvoke(new Action(()=>{updating=false;updateNotice=ex.Message;RefreshUi();}));}catch{}}}){IsBackground=true,Priority=ThreadPriority.BelowNormal}.Start();
         }
+        void RequestUninstall(){
+            if(Busy||diagnostic)return;
+            bool recordings;
+            using(var dialog=new Form()){
+                dialog.Text="Uninstall SenseIQ";dialog.StartPosition=FormStartPosition.CenterParent;dialog.Size=new Size(590,340);dialog.MinimumSize=dialog.MaximumSize=dialog.Size;dialog.FormBorderStyle=FormBorderStyle.FixedDialog;dialog.MaximizeBox=false;dialog.MinimizeBox=false;dialog.ShowInTaskbar=false;dialog.BackColor=Bg;dialog.ForeColor=Ink;dialog.Font=Font;
+                dialog.Controls.Add(LabelAt("Remove SenseIQ?",20,true,Ink,20,15,540,42));
+                dialog.Controls.Add(LabelAt("This permanently removes the current executable, downloaded local AI models, portable runtime, settings and shared SenseIQ app data. It does not remove other apps or unrelated files beside SenseIQ.",10,false,Muted,20,65,535,75));
+                var keepChoice=new CheckBox{Text="Also delete recordings saved by older versions",Location=new Point(20,147),Size=new Size(530,30),Checked=true,ForeColor=Ink};dialog.Controls.Add(keepChoice);
+                dialog.Controls.Add(LabelAt("This cannot be undone. Choose Cancel to keep your app and data.",9,false,Muted,20,190,535,40));
+                var cancel=ButtonAt("Cancel",298,242,112,38,false);cancel.DialogResult=DialogResult.Cancel;dialog.Controls.Add(cancel);
+                var remove=ButtonAt("Uninstall",422,242,130,38,false);remove.BackColor=Color.FromArgb(178,66,72);remove.ForeColor=Ink;remove.FlatAppearance.BorderColor=Color.FromArgb(210,94,94);remove.DialogResult=DialogResult.OK;dialog.Controls.Add(remove);
+                dialog.CancelButton=cancel;dialog.AcceptButton=cancel;dialog.Shown+=(a,b)=>cancel.Focus();
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                recordings=keepChoice.Checked;
+            }
+            uninstalling=true;RefreshUi();
+            try{Uninstaller.Begin(Application.ExecutablePath,recordings);Close();}
+            catch(Exception ex){uninstalling=false;updateNotice="Uninstall could not start: "+ex.Message;RefreshUi();MessageBox.Show(ex.Message,"SenseIQ uninstall",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
         void UpdateTick(){
             if(pending&&clock.ElapsedMilliseconds>=deadline)StartSession();
             if(session!=null&&session.Done){UnregisterInput();final=session.Snapshot();sessionStatus.Text=session.Status;session=null;}
@@ -178,7 +199,7 @@ namespace SenseIQ {
         }
         void RefreshUi(){
             if(sessionButton==null||setupButton==null||checkUpdate==null)return;
-            bool running=session!=null;sessionButton.Enabled=!settingUp&&!updating&&(!running||!session.IsStopping);
+            bool running=session!=null;sessionButton.Enabled=!settingUp&&!updating&&!uninstalling&&(!running||!session.IsStopping);
             sessionButton.Text=pending?"Cancel start":running?(session.IsStopping?"Finishing session…":"End session  (F8)"):"Start session";
             finishButton.Visible=running&&session.IsStopping;finishButton.Enabled=running&&session.IsStopping;
             game.Enabled=sens.Enabled=fov.Enabled=!Busy;gpu.Enabled=!Busy;
@@ -199,7 +220,7 @@ namespace SenseIQ {
                 else{result.Text=Calibration.Display(sessionGame,sessionSens,r.Gain,true);result.ForeColor=Green;
                     detail.Text="Current "+Calibration.Display(sessionGame,sessionSens,1,true)+" · "+r.Usable+" usable outcomes · "+(r.Gain==1?"Retest current setting":r.Gain<1?"Try a lower sensitivity":"Try a higher sensitivity")+". Estimated, not a proven optimum.";}
             }
-            setupButton.Enabled=testButton.Enabled=!Busy;checkUpdate.Enabled=!Busy;installUpdate.Enabled=!Busy&&release!=null&&release.Version>Updater.Current;
+            setupButton.Enabled=testButton.Enabled=!Busy;checkUpdate.Enabled=!Busy;if(uninstallButton!=null)uninstallButton.Enabled=!Busy;installUpdate.Enabled=!Busy&&release!=null&&release.Version>Updater.Current;
             aiStatus.Text=settingUp?"Preparing local vision…":receipt!=null&&receipt.Matches(Model)?receipt.Display(checkedThisRun):PortableRuntime.Installed?"Runtime installed. Test the model or download it.":"Local AI not downloaded.";
             aiStatus.ForeColor=ModelVerified?Green:Muted;var dp=download;modelProgress.Text=settingUp&&dp!=null?dp.Display:setupNotice;
             progress.Visible=settingUp&&dp!=null&&dp.HasPercent;if(progress.Visible)progress.Value=dp.Percent;

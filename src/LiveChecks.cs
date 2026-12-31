@@ -23,6 +23,7 @@ namespace SenseIQ {
                 bool invalid=false;try{VisionAI.Parse("{}");}catch{invalid=true;}if(!invalid)return 6;
                 bool remote=false;try{VisionAI.Request("https://example.invalid",null,null,100);}catch(System.IO.IOException){remote=true;}if(!remote)return 9;
                 if(Updater.GetFeed()!="https://raw.githubusercontent.com/BANNEDSNIPER/senseIQ/main/updates/")return 7;
+                if(!UninstallChecks.Run())return 10;
                 return 0;
             }catch{return 8;}
         }

@@ -1,5 +1,12 @@
 # Current handoff — 2026-12-30
 
+0.6.1.0 manual test adds App updates → Uninstall SenseIQ. The owner requested removal of the app plus local model and related files. Confirm permanent removal, including optional old saved recordings (checked by default). Uninstall only this running executable and recognized app-managed dependencies and dedicated SenseIQ app data. Verify helper path, parent identity and matching executable hash, wait for app exit and mutex; do not traverse links or remove unrelated neighboring files. Retry marker retains positively identified model/runtime ownership if a removal is blocked. Temporary helper cleans itself via a bounded Windows PowerShell command without recursive shell deletion.
+
+Native build and console fixture QA passed: full removal, optional recordings retention, model/runtime/settings deletion, unrelated file preservation, locked-file failure retains app and retry completes. Console harness rendered default/min update-page previews. WinForms executable launch in the test shell stalled, so actual helper process launch, reparse-device test and final self-deletion need testing on device. No real user files deleted. Binary 8f1b988f9c7ee651e558393f66e7873012458bc4931cae23da9bbac940ec1b83, 121856 bytes. Keep existing official 0.5.8 signed channel unchanged; original signer unavailable, test build remains manual.
+
+## Previous handoff
+# Current handoff — 2026-12-30
+
 Owner requested a live local-only sensitivity coach without recordings. Recovered official 0.5.8 source from GitHub after previous local project directory was not found. Private signing key not found; the owner explicitly chose preserving the old key and building for testing first. Version 0.6.0.0 is an isolated test branch, not a signed release; main stays intact.
 
 Native test build successful. New live session uses two small transient JPEG frames per sample, 8 FPS screen sampling, approx 1.3 s shot sampling pace, one vision request at a time, five-queued-sample limit. Old recording/replay/storage code removed from active build. No gameplay saved or uploaded. Local only Qwen3-VL 2B Instruct, explicit portable runtime/model download and real readiness test, default two CPU threads with optional GPU. Review only known visually supported hits/misses; no inferred missing hitmarkers. Session sums across usable observations, clamps average change; requires at least five usable aim outcomes. Unclear/invalid/skipped samples are reported separately. F8 ends the session; no live aim guidance.
