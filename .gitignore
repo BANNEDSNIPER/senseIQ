@@ -27,3 +27,6 @@
 **/qa/*.webp
 **/*.tmp
 **/*.zip
+
+**/live-settings.json
+!/test-builds/SenseIQ-0.6.0-test.exe
