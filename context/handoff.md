@@ -1,5 +1,9 @@
 # Current handoff — 2026-12-30
 
+0.6.2.0 manual test adds Local AI → Open AI installation and a selectable, read-only installation path. The path is computed from the active executable's private dependencies directory, not any system AI installation. If absent, show the expected path and prompt to download. No settings, models or runtime files are modified by the button. Build and standalone QA passed; minimum-window layout visually verified. Opening Explorer on the user's installed copy has not been tested. Signed update channel remains unchanged.
+
+# Previous handoff — 0.6.1
+
 0.6.1.0 manual test adds App updates → Uninstall SenseIQ. The owner requested removal of the app plus local model and related files. Confirm permanent removal, including optional old saved recordings (checked by default). Uninstall only this running executable and recognized app-managed dependencies and dedicated SenseIQ app data. Verify helper path, parent identity and matching executable hash, wait for app exit and mutex; do not traverse links or remove unrelated neighboring files. Retry marker retains positively identified model/runtime ownership if a removal is blocked. Temporary helper cleans itself via a bounded Windows PowerShell command without recursive shell deletion.
 
 Native build and console fixture QA passed: full removal, optional recordings retention, model/runtime/settings deletion, unrelated file preservation, locked-file failure retains app and retry completes. Console harness rendered default/min update-page previews. WinForms executable launch in the test shell stalled, so actual helper process launch, reparse-device test and final self-deletion need testing on device. No real user files deleted. Binary 8f1b988f9c7ee651e558393f66e7873012458bc4931cae23da9bbac940ec1b83, 121856 bytes. Keep existing official 0.5.8 signed channel unchanged; original signer unavailable, test build remains manual.

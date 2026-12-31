@@ -1,11 +1,11 @@
-# SenseIQ 0.6.1 — live local analysis test
+# SenseIQ 0.6.2 — live local analysis test
 
 **Experimental manual test build**. Main remains the official signed 0.5.8 channel. This branch does not change the signed manifest or release signing key. The original private signing material was not available; the owner requested the test build first.
 
 ## Use
 
-1. Download `test-builds/SenseIQ-0.6.1-test.exe`. Close the existing app. Replace only the executable in its existing directory (or test in a separate directory); keep dependencies intact. This test binary is not a signed automatic update.
-2. Open Local AI, download or test the private Qwen3-VL 2B Instruct model. The model is approximately 1.9 GB plus the portable runtime, all installed inside the app's dependencies folder. CPU mode uses two inference threads by default; GPU acceleration is optional.
+1. Download `test-builds/SenseIQ-0.6.2-test.exe`. Close the existing app. Replace only the executable in its existing directory (or test in a separate directory); keep dependencies intact. This test binary is not a signed automatic update.
+2. Open Local AI, download or test the private Qwen3-VL 2B Instruct model. The model is approximately 1.9 GB plus the portable runtime, all installed inside the app's dependencies folder. Click **Open AI installation** on the Local AI page to open the app's private dependencies folder in Explorer; the selectable installation path is shown directly beneath the buttons. If the folder does not exist, the app displays its expected location without creating it. CPU mode uses two inference threads by default; GPU acceleration is optional.
 3. Select game, enter the current sensitivity and horizontal FOV, then Start session. Switch to the intended game window in five seconds.
 4. Play normally. F8 ends the session (or use End session). The remaining bounded queue drains, then SenseIQ shows observed hit/miss/uncertain samples and a suggested sensitivity when enough evidence exists.
 
@@ -22,7 +22,7 @@ Previous recordings are not migrated, touched or deleted. This version simply do
 
 No system dependencies: Windows-provided .NET/Win32, app-owned portable Ollama. Local model download and actual game performance/vision accuracy require a real device test. The current shell could not reach the external download endpoint. Synthetic math/parser checks are test-only and are not runtime analysis.
 
-Test executable SHA-256: `8f1b988f9c7ee651e558393f66e7873012458bc4931cae23da9bbac940ec1b83` (121856 bytes).
+Test executable SHA-256: `cc579ef91bbf6bf2671e88f4e7e97c9b654d05f3f3e812e1783b5931fb663d37` (123392 bytes).
 
 ## Uninstall
 

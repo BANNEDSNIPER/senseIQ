@@ -84,17 +84,32 @@ namespace SenseIQ {
         }
         void SelectGame(string profile){game.Text=profile;sens.Value=Calibration.DefaultSensitivity(profile);fov.Value=Calibration.DefaultFov(profile);}
         void BuildModel(){
-            var page=pages[1];var card=Card(page,0,260);
+            var page=pages[1];var card=Card(page,0,284);
             card.Controls.Add(LabelAt("Local vision model",21,true,Ink,18,14,750,40));
             card.Controls.Add(LabelAt("Qwen3-VL 2B Instruct • approximately 1.9 GB model, plus portable runtime",10,false,Muted,18,58,780,30));
             aiStatus=LabelAt("Checking model status…",10,true,Muted,18,94,790,38);card.Controls.Add(aiStatus);
             gpu=new CheckBox{Text="Use GPU acceleration (can reduce gaming FPS)",Location=new Point(18,137),Size=new Size(630,28),ForeColor=Ink,Checked=false};card.Controls.Add(gpu);
             setupButton=ButtonAt("Download local AI",18,179,186,36,true);setupButton.Click+=(s,e)=>SetupModel(true);card.Controls.Add(setupButton);
             testButton=ButtonAt("Test local AI",216,179,155,36,false);testButton.Click+=(s,e)=>SetupModel(false);card.Controls.Add(testButton);
-            modelProgress=LabelAt("",9,false,Muted,18,226,780,27);card.Controls.Add(modelProgress);
-            progress=new ProgressBar{Location=new Point(1,264),Size=new Size(824,8),Visible=false};page.Controls.Add(progress);
-            var info=Card(page,286,134);info.Controls.Add(LabelAt("Performance and privacy",12,true,Ink,18,12,750,28));
+            var folderButton=ButtonAt("Open AI installation",383,179,200,36,false);folderButton.Click+=(s,e)=>OpenAiInstallation();card.Controls.Add(folderButton);
+            modelProgress=LabelAt("",9,false,Muted,18,219,780,27);card.Controls.Add(modelProgress);
+            card.Controls.Add(LabelAt("Installation folder",9,true,Muted,18,250,135,25));
+            var folderPath=new TextBox{Location=new Point(155,249),Size=new Size(Math.Max(100,card.ClientSize.Width-173),27),ReadOnly=true,BackColor=InputColor,ForeColor=Ink,BorderStyle=BorderStyle.FixedSingle,Text=PortableRuntime.Root,AccessibleName="Local AI installation folder"};card.Controls.Add(folderPath);card.SizeChanged+=(s,e)=>folderPath.Width=Math.Max(100,card.ClientSize.Width-173);
+            progress=new ProgressBar{Location=new Point(1,288),Size=new Size(824,8),Visible=false};page.Controls.Add(progress);
+            var info=Card(page,310,134);info.Controls.Add(LabelAt("Performance and privacy",12,true,Ink,18,12,750,28));
             var t=LabelAt("One request at a time, two CPU threads by default, a five-sample queue and small temporary frames. Samples are discarded if the model falls behind. GPU mode is optional. The app stops its private model runtime after the session.",10,false,Muted,18,48,790,79);info.Controls.Add(t);
+        }
+        void OpenAiInstallation(){
+            try{
+                string folder=PortableRuntime.Root;
+                if(!Directory.Exists(folder)){
+                    MessageBox.Show(this,"The local AI installation folder does not exist yet. Use Download local AI to install it.\n\nExpected folder:\n"+folder,"Local AI installation",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    return;
+                }
+                Process.Start(new ProcessStartInfo{FileName=folder,UseShellExecute=true});
+            }catch(Exception ex){
+                MessageBox.Show(this,"Could not open the local AI installation folder:\n"+ex.Message,"Local AI installation",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
         }
         void BuildUpdates(){
             var page=pages[2];var card=Card(page,0,245);
