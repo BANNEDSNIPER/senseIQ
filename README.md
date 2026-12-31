@@ -2,10 +2,10 @@
 
 ## Downloads
 
-- **[Download SenseIQ v0.6.1 Test (.exe)](https://github.com/BANNEDSNIPER/senseIQ/raw/main/test-builds/SenseIQ-0.6.1-test.exe)** — live local-only gameplay analysis and one-click confirmed uninstall. Manual test build; [source branch](https://github.com/BANNEDSNIPER/senseIQ/tree/live-analysis-test-v0.6.1).
+- **[Download SenseIQ v0.6.2 Test (.exe)](https://github.com/BANNEDSNIPER/senseIQ/raw/main/test-builds/SenseIQ-0.6.2-test.exe)** — live local-only gameplay analysis and one-click confirmed uninstall and local AI installation viewer. Manual test build; [source branch](https://github.com/BANNEDSNIPER/senseIQ/tree/live-analysis-test-v0.6.2).
 - [Download SenseIQ v0.5.8 Stable (.exe)](https://github.com/BANNEDSNIPER/senseIQ/raw/main/updates/SenseIQ-0.5.8.0.exe) — current signed automatic-update release.
 
-For the v0.6.1 test, close SenseIQ and replace only the executable in the existing folder, keeping the dependencies folder. To remove the app and its local AI, open App updates → Uninstall SenseIQ. The signed automatic-update channel is intentionally unchanged. The test binary SHA-256 is `8f1b988f9c7ee651e558393f66e7873012458bc4931cae23da9bbac940ec1b83`.
+For the v0.6.2 test, close SenseIQ and replace only the executable in the existing folder, keeping the dependencies folder. Open Local AI → Open AI installation to view the private dependencies folder. To remove the app and its local AI, open App updates → Uninstall SenseIQ. The signed automatic-update channel is intentionally unchanged. The test binary SHA-256 is `cc579ef91bbf6bf2671e88f4e7e97c9b654d05f3f3e812e1783b5931fb663d37`.
 
 Current signed GitHub release: **0.5.8** (Windows x64 native WinForms).
 
