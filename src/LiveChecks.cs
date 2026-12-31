@@ -9,6 +9,12 @@ namespace SenseIQ {
         static LiveMoment Moment(int fight){return new LiveMoment{Fight=fight,MoveDeg=10,Consistency=1,Pre=new LiveFrame{T=20},Post=new LiveFrame{T=180}};}
         public static int Run(){
             try{
+                // Simulated button-state transitions verify only the input bookkeeping.
+                var fire=new FireTracker();
+                if(fire.Poll(false,0)||!fire.Poll(true,20)||fire.Raw(true,25)||!fire.Held||fire.Raw(false,30)||fire.Held)return 11;
+                if(fire.Poll(false,310)||!fire.Poll(true,330)||fire.Poll(true,350)||fire.Poll(false,370)||fire.Held)return 12;
+                fire.Reset();if(fire.Poll(true,500)||!fire.Held||fire.Poll(false,520)||!fire.Poll(true,540))return 13;
+                fire.Reset();if(!fire.Raw(true,600)||fire.Poll(false,620)||!fire.Held||fire.Raw(false,650)||fire.Held)return 14;
                 var a=new SessionAccumulator();for(int i=0;i<4;i++)a.Add(Moment(i),Fixture("miss","high",550),90);
                 if(a.Result().Enough)return 1;
                 a.Add(Moment(4),Fixture("hit","high",500),90);var r=a.Result();

@@ -1,9 +1,11 @@
 # SenseIQ context — 2026-12-30
 
-Official signed channel remains 0.5.8.0. 0.6.2.0 is the experimental test branch; owner asked to preserve previous signing key, recover it if available, and build for testing first. Never rotate the verification key or publish an unsigned manifest.
+Official signed channel remains 0.5.8.0. 0.6.3.0 is the experimental test branch; owner asked to preserve previous signing key, recover it if available, and build for testing first. Never rotate the verification key or publish an unsigned manifest.
 
 ## Current design
 Owner requested removal of recording and replay, small local AI watching gameplay and an overall sensitivity estimate from actual visible hits/misses. Use only private app-owned model runtime and real vision replies. No cloud provider, automated enemy heuristic, game memory access, injection, aim automation, in-game overlay or live positional advice. A live session can show scalar counts; sensitivity appears only after ending the session. Use temporary bounded in-memory frame pairs, sampled firing input including sustained fire, no disk footage. Previous stored recordings remain untouched. No cm/360 measurement. Use native calibrated game units and horizontal FOV. Known hit/miss requires explicit visual outcome evidence, ambiguous unknown. Keep sample/skip counts honest; no claim of exact per-bullet classification or guaranteed optimal sensitivity.
+
+Input fix: select the foreground game by process ID, tolerate new foreground windows within that selected process, accept passive Windows raw mouse events and a low-rate left-button state fallback. Count input even while the model starts; no AI samples until ready. Display window title, successful frame count, raw/polled press counts, raw events, ignored samples and model errors; no synthetic gameplay outcomes. Raw motion remains necessary for the calibrated directional recommendation. Do not bypass protected capture or game policy restrictions.
 
 ## Source
 - src/SenseIQ.cs: native desktop session, local model setup and signed updater UI.

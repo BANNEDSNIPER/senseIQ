@@ -1,4 +1,8 @@
-# Current handoff — 2026-12-30
+# Current handoff — 2026-12-31
+
+0.6.3.0 manual test targets Warzone reporting 0 presses, 0 sampled, 0 reviewed. Old source returned early before model ready, required an exact window handle, and depended on raw mouse events alone. New version uses foreground process matching, counts passive button events during startup and adds 12 ms button-state fallback when raw transitions are absent. Raw/polled edge bookkeeping avoids normal duplicates; extremely brief clicks may be missed if raw events are unavailable. Frame diagnostics distinguish unavailable capture from model errors; actual model responses remain required for all hit/miss counts. Raw mouse movement is still necessary for the calibrated recommendation. Windows native build and standalone regression QA passed, including simulated input transition checks; Warzone and the actual downloaded AI have not been tested. If capture is blocked, use supported borderless windowed mode rather than bypassing protections. Signed update channel unchanged.
+
+# Previous handoff — 0.6.2
 
 0.6.2.0 manual test adds Local AI → Open AI installation and a selectable, read-only installation path. The path is computed from the active executable's private dependencies directory, not any system AI installation. If absent, show the expected path and prompt to download. No settings, models or runtime files are modified by the button. Build and standalone QA passed; minimum-window layout visually verified. Opening Explorer on the user's installed copy has not been tested. Signed update channel remains unchanged.
 

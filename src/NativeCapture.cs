@@ -11,6 +11,7 @@ namespace SenseIQ {
         [StructLayout(LayoutKind.Sequential)] public struct RawHeader { public uint Type,Size;public IntPtr Device,WParam; }
         [StructLayout(LayoutKind.Explicit,Size=24)] public struct RawMouse { [FieldOffset(0)] public ushort Flags; [FieldOffset(4)] public ushort Buttons; [FieldOffset(12)] public int X; [FieldOffset(16)] public int Y; }
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int virtualKey);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr hwnd,System.Text.StringBuilder b,int capacity);
         [DllImport("user32.dll")]public static extern bool GetClientRect(IntPtr hwnd,out RECT rect);

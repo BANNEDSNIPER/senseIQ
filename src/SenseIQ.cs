@@ -29,9 +29,9 @@ namespace SenseIQ {
         readonly Panel[] pages=new Panel[3];readonly Button[] tabs=new Button[3];readonly Stopwatch clock=Stopwatch.StartNew();
         readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer();readonly bool diagnostic;
         Button game;readonly string[] profiles={"Warzone","Minecraft Java","Counter-Strike 2","Valorant","Fortnite","Apex Legends","Overwatch 2"};NumericUpDown sens,fov;CheckBox gpu;Button sessionButton,finishButton,setupButton,testButton,checkUpdate,installUpdate,uninstallButton;
-        Label sessionStatus,summary,hitLabel,missLabel,unknownLabel,result,detail,aiStatus,modelProgress,updateStatus,latestVersion;
+        Label sessionStatus,summary,diagnostics,selectedWindow,hitLabel,missLabel,unknownLabel,result,detail,aiStatus,modelProgress,updateStatus,latestVersion;
         ProgressBar progress;IntPtr rawBuffer=Marshal.AllocHGlobal(128);bool raw,hotkey,pending,closing,settingUp,updating,uninstalling;
-        long deadline;LiveSession session;SessionResult final;string sessionGame;double sessionSens;
+        long deadline;LiveSession session;SessionResult final;string sessionGame,sessionWindow="";double sessionSens;
         volatile DownloadProgress download;volatile string setupNotice="";LocalModelReadiness receipt;bool checkedThisRun;
         ReleaseManifest release;string updateNotice="Check the official signed GitHub channel.";
         public MainWindow(bool diagnostic){
@@ -69,18 +69,19 @@ namespace SenseIQ {
             sessionButton=ButtonAt("Start session",18,82,170,38,true);sessionButton.Click+=(s,e)=>ToggleSession();top.Controls.Add(sessionButton);
             finishButton=ButtonAt("Skip remaining review",200,82,185,38,false);finishButton.Click+=(s,e)=>{if(session!=null&&session.IsStopping)session.DropPending();};finishButton.Visible=false;top.Controls.Add(finishButton);
             sessionStatus=LabelAt("Ready",10,false,Muted,405,82,418,58);top.Controls.Add(sessionStatus);
-            top.Controls.Add(LabelAt("Switch to your game after starting. Press F8 to finish.",9,false,Muted,18,129,700,22));
-            var stats=Card(page,169,113);
+            selectedWindow=LabelAt("Switch to your game after starting. Press F8 to finish.",9,false,Muted,18,129,790,22);top.Controls.Add(selectedWindow);
+            var stats=Card(page,169,137);
             stats.Controls.Add(LabelAt("AI-observed combat samples",10,true,Ink,18,10,320,23));
             hitLabel=LabelAt("0 hits",22,true,Green,18,36,220,40);stats.Controls.Add(hitLabel);
             missLabel=LabelAt("0 misses",22,true,Ink,280,36,240,40);stats.Controls.Add(missLabel);
             unknownLabel=LabelAt("0 uncertain",17,true,Muted,545,42,260,36);stats.Controls.Add(unknownLabel);
-            summary=LabelAt("No samples yet.",9,false,Muted,18,84,800,24);stats.Controls.Add(summary);
-            var rec=Card(page,295,133);
+            summary=LabelAt("No samples yet.",9,false,Muted,18,80,800,24);stats.Controls.Add(summary);
+            diagnostics=LabelAt("Input and capture diagnostics appear during the session.",9,false,Muted,18,105,800,25);stats.Controls.Add(diagnostics);
+            var rec=Card(page,318,124);
             rec.Controls.Add(LabelAt("Recommended sensitivity",10,true,Muted,18,10,720,26));
             result=LabelAt("—",25,true,Ink,18,36,800,45);rec.Controls.Add(result);
-            detail=LabelAt("Finish a gameplay session to see a recommendation.",9,false,Muted,18,88,800,40);rec.Controls.Add(detail);
-            var privacy=LabelAt("Local AI only • No gameplay files, cloud uploads or in-game overlay",9,false,Muted,2,436,830,22);page.Controls.Add(privacy);
+            detail=LabelAt("Finish a gameplay session to see a recommendation.",9,false,Muted,18,82,800,40);rec.Controls.Add(detail);
+            var privacy=LabelAt("Local AI only • No gameplay files, cloud uploads or in-game overlay",9,false,Muted,2,442,830,20);page.Controls.Add(privacy);
         }
         void SelectGame(string profile){game.Text=profile;sens.Value=Calibration.DefaultSensitivity(profile);fov.Value=Calibration.DefaultFov(profile);}
         void BuildModel(){
@@ -138,7 +139,7 @@ namespace SenseIQ {
             if(settingUp||updating)return;
             if(!ModelVerified){ShowPage(1);setupNotice="Download or test the local model first.";RefreshUi();return;}
             if(Calibration.DegreesPerCount(game.Text,(double)sens.Value)<=0){sessionStatus.Text="Enter a valid sensitivity for this game.";return;}
-            SavePreferences();final=null;pending=true;deadline=clock.ElapsedMilliseconds+5000;RefreshUi();
+            SavePreferences();final=null;sessionWindow="";pending=true;deadline=clock.ElapsedMilliseconds+5000;RefreshUi();
         }
         void StartSession(){
             pending=false;IntPtr window=Native.GetForegroundWindow();uint pid;
@@ -146,10 +147,10 @@ namespace SenseIQ {
             if(window==IntPtr.Zero||pid==0||pid==(uint)Process.GetCurrentProcess().Id){sessionStatus.Text="No game selected. Try again and switch within five seconds.";RefreshUi();return;}
             try{
                 raw=Native.RegisterRawInputDevices(new[]{new Native.RawDevice{Page=1,Usage=2,Flags=0x100,Target=Handle}},1,(uint)Marshal.SizeOf(typeof(Native.RawDevice)));
-                if(!raw)throw new IOException("Could not register passive mouse input.");
+                // Passive Windows key-state polling remains available if raw registration fails.
                 hotkey=Native.RegisterHotKey(Handle,1,0x4000,0x77);
                 sessionGame=game.Text;sessionSens=(double)sens.Value;
-                session=new LiveSession(window,pid,sessionGame,sessionSens,(double)fov.Value,Model,gpu.Checked);session.Start();
+                session=new LiveSession(window,pid,sessionGame,sessionSens,(double)fov.Value,Model,gpu.Checked,raw);sessionWindow=session.WindowTitle+(raw?"":" (raw input unavailable; polling only)");session.Start();
             }catch(Exception ex){UnregisterInput();session=null;sessionStatus.Text="Could not start: "+ex.Message;}RefreshUi();
         }
         void EndSession(){if(session==null)return;UnregisterInput();session.Stop();RefreshUi();}
@@ -222,16 +223,19 @@ namespace SenseIQ {
             else if(running){
                 if(session.IsStopping)sessionStatus.Text="Finishing queued local samples…";
                 else if(!session.Ready)sessionStatus.Text="Starting private local vision model…";
-                else sessionStatus.Text=session.IsActive()?(String.IsNullOrEmpty(session.CaptureNotice)?"Watching selected game locally.":session.CaptureNotice):"Paused: return to selected game, or end session.";
+                else sessionStatus.Text=session.IsActive()?(String.IsNullOrEmpty(session.CaptureNotice)?session.Status:session.CaptureNotice):"Paused: return to selected game, or end session.";
                 if(!hotkey&&!session.IsStopping)sessionStatus.Text+=" F8 unavailable; use End session.";
             }else if(final==null&&(sessionStatus.Text=="Ready"||sessionStatus.Text=="Set up your local AI first."||sessionStatus.Text=="Ready."))sessionStatus.Text=ModelVerified?"Ready.":"Set up your local AI first.";
+            selectedWindow.Text=String.IsNullOrEmpty(sessionWindow)?"Switch to your game after starting. Press F8 to finish.":"Selected window: "+sessionWindow;
             var r=running?session.Snapshot():final;
-            if(r==null){hitLabel.Text="0 hits";missLabel.Text="0 misses";unknownLabel.Text="0 uncertain";summary.Text="No samples yet.";result.Text="—";result.ForeColor=Ink;detail.Text="Finish a gameplay session to see a recommendation.";}
+            if(r==null){diagnostics.Text="Input and capture diagnostics appear during the session.";hitLabel.Text="0 hits";missLabel.Text="0 misses";unknownLabel.Text="0 uncertain";summary.Text="No samples yet.";result.Text="—";result.ForeColor=Ink;detail.Text="Finish a gameplay session to see a recommendation.";}
             else{
                 hitLabel.Text=r.Hits+" hits";missLabel.Text=r.Misses+" misses";unknownLabel.Text=r.Unknown+" uncertain";
-                summary.Text=r.Presses+" presses · "+r.Sampled+" sampled · "+r.Reviewed+" reviewed · "+r.Skipped+" skipped · "+r.Pending+" pending · "+r.Fights+" groups";
-                if(running){result.Text="Review in progress";result.ForeColor=Ink;detail.Text="Recommendation appears after the session; no live aim guidance.";}
-                else if(!r.Enough){result.Text="Not enough reliable data";result.ForeColor=Ink;detail.Text=r.Usable+" usable aim outcomes; at least 5 needed. Play more combat and try GPU acceleration if many samples were skipped.";}
+                summary.Text=r.Presses+" presses · "+r.Sampled+" sampled · "+r.Reviewed+" reviewed · "+r.Skipped+" skipped · "+r.Pending+" pending";
+                diagnostics.Text=r.Frames+" frames · "+r.RawPresses+" raw / "+r.PollPresses+" polled presses · "+r.RawEvents+" raw events · "+r.Ignored+" ignored · "+r.Errors+" AI errors";
+                if(running){result.Text="Review in progress";result.ForeColor=Ink;detail.Text=r.LastModelError.Length>0?"Last AI error: "+r.LastModelError:r.Presses==0?"Waiting for mouse presses in the selected game. Use left-click and check the selected window.":r.Frames==0?"Mouse input detected; waiting for visible gameplay. Try borderless windowed mode.":"Recommendation appears after the session; no live aim guidance.";}
+                else if(!r.Enough){result.Text="Not enough reliable data";result.ForeColor=Ink;detail.Text=r.LastModelError.Length>0?"Last AI error: "+r.LastModelError:r.Presses==0?"No left-click presses detected. Check the selected window and play in borderless windowed mode.":r.Frames==0?"No visible gameplay frames captured. Try borderless windowed mode.":r.Reviewed==0?"No samples reached AI review. Keep the game selected and wait for the model.":r.RawEvents==0?"No raw mouse motion available; hits/misses can be reviewed, but sensitivity needs usable aim evidence.":r.Usable+" usable aim outcomes; at least 5 needed. Play more combat and try GPU acceleration if many samples were skipped.";}
+
                 else{result.Text=Calibration.Display(sessionGame,sessionSens,r.Gain,true);result.ForeColor=Green;
                     detail.Text="Current "+Calibration.Display(sessionGame,sessionSens,1,true)+" · "+r.Usable+" usable outcomes · "+(r.Gain==1?"Retest current setting":r.Gain<1?"Try a lower sensitivity":"Try a higher sensitivity")+". Estimated, not a proven optimum.";}
             }

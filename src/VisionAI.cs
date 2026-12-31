@@ -227,7 +227,7 @@ namespace SenseIQ {
                 "Give target and reticle coordinates on image 1 normalized 0-1000, or -1 if unclear. usable_flick is true only for clear stable horizontal correction (not tracking, recoil, movement of target, zoom changes or occlusion). Explain concrete visual evidence in evidence and outcome_evidence, briefly. Return JSON only.";
             var options=new Dictionary<string,object>{{"temperature",0},{"num_ctx",4096},{"num_predict",420},{"num_thread",2}};
             if(!gpu)options["num_gpu"]=0;
-            var response=Request(baseUrl+"/api/chat",new{model=model,messages=new[]{new{role="user",content=prompt,images=images.ToArray()}},stream=false,format=Schema(),keep_alive="25s",think=false,options=options},null,90000);
+            var response=Request(baseUrl+"/api/chat",new{model=model,messages=new[]{new{role="user",content=prompt,images=images.ToArray()}},stream=false,format=Schema(),keep_alive="2m",think=false,options=options},null,180000);
             object msg;if(!Bool(response,"done")||!response.TryGetValue("message",out msg))throw new IOException("Local vision did not return a completed answer.");
             string actual=Str(response,"model");
             if(!string.Equals(CanonicalLocalName(actual),CanonicalLocalName(model),StringComparison.OrdinalIgnoreCase))throw new IOException("Unexpected model response.");
