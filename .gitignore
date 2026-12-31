@@ -27,3 +27,6 @@
 **/qa/*.webp
 **/*.tmp
 **/*.zip
+
+# Explicitly published manual test build (not a signed update)
+!/test-builds/SenseIQ-0.6.0-test.exe
